@@ -40,7 +40,7 @@ another modality.
 
 ## The approach
 
-Use an agentic AI harness — the Claude Agent SDK — as a *unifying analytic
+Use an agentic AI harness, the Claude Agent SDK, as a *unifying analytic
 interface*, not a replacement for existing infrastructure. The harness is an
 orchestration layer that dispatches specialized tools and skills to
 retrieve, interpret, and synthesize across graph, structured, and unstructured
@@ -68,8 +68,8 @@ ability to:
 
 Ariadne is conceived as an umbrella effort. It does not duplicate
 companion-project work; it defines integration interfaces so that external
-capabilities — graph-extraction pipelines, entity-resolution models,
-multimodal indexing schemes — can be surfaced as callable tools within the
+capabilities, graph-extraction pipelines, entity-resolution models,
+multimodal indexing schemes, can be surfaced as callable tools within the
 harness. It is both a standalone research contribution and a unifying
 demonstration layer for a wider analytic toolchain.
 
@@ -119,7 +119,7 @@ See [ADR-0009](./docs/architecture/decisions/0009-distribute-as-mcp-server-and-p
 ## Observability
 
 Ariadne emits OpenTelemetry traces and metrics via the optional `otel` extra.
-The base install (api-only) is a no-op — nothing is emitted unless you configure
+The base install (api-only) is a no-op: nothing is emitted unless you configure
 an OTLP endpoint.
 
 ```bash
@@ -135,20 +135,19 @@ export CLAUDE_CODE_ENABLE_TELEMETRY=1
 
 What is emitted per workup:
 
-- **`invoke_agent` span** — covers the full workup; duration = task time.
-- **`ariadne.workups` counter** and **`ariadne.workup.duration` histogram** —
+- **`invoke_agent` span**: covers the full workup; duration = task time.
+- **`ariadne.workups` counter** and **`ariadne.workup.duration` histogram**,
   latency and throughput.
-- **`ariadne.evidence.calls` counter** — evidence-tool calls (from the
+- **`ariadne.evidence.calls` counter**: evidence-tool calls (from the
   provenance ledger); surfaces existing `provenance.jsonl` data.
-- **`ariadne.citation.failures` counter** — uncited + unsupported claims;
+- **`ariadne.citation.failures` counter**: uncited + unsupported claims;
   surfaces existing `citations.json` gate output.
 - **Span attributes** for citation compliance (`citation.ok`, `citation.uncited`,
   `citation.unsupported`) and tradecraft compliance (`tradecraft.estimative_terms`,
-  `tradecraft.has_confidence`) — surfaces existing `tradecraft.json` output.
+  `tradecraft.has_confidence`), surfaces existing `tradecraft.json` output.
 
 When `CLAUDE_CODE_ENABLE_TELEMETRY=1` is set, the Agent SDK's per-LLM-call spans
-nest under Ariadne's `invoke_agent` span — one trace covers the full workup
-without any extra config.
+nest under Ariadne's `invoke_agent` span, so one trace covers the full workup.
 
 See [ADR-0010](./docs/architecture/decisions/0010-observability-opentelemetry.md)
 for the design rationale and considered alternatives.

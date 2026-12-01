@@ -21,7 +21,7 @@ write Cypher directly, or should we add a separate Text2Cypher translation tool?
 
 ## Considered options
 
-- **Official `mcp-neo4j-cypher` server** with `NEO4J_READ_ONLY`, battle-tested
+- **Official `mcp-neo4j-cypher` server** with `NEO4J_READ_ONLY` and
   read-only / timeout / truncation guardrails maintained upstream.
 - **Hand-rolled in-process connector**: full control and no subprocess, but we
   reimplement the guardrails and own every edge case.

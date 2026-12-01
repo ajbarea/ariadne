@@ -1,4 +1,4 @@
-# 0025, Applying a ratified mapping — env-discovered dataset, ingest-time, DSN from env
+# 0025, Applying a ratified mapping: env-discovered dataset, ingest-time, DSN from env
 
 - **Status:** Accepted (2026-06-07)
 - **Deciders:** Ariadne maintainers
@@ -19,7 +19,7 @@ adapter loads canonical records off live Postgres.
 The **apply** step was the gap: nothing wired a ratified `mapping.toml` so the
 *existing* `ariadne index` loads it into the stores and `ariadne workup` / `eval`
 resolve it. The `map` command literally ended with the dangling instruction "load
-it with a `MappingDrivenAdapter`" — with no command that does so. This ADR records
+it with a `MappingDrivenAdapter`", with no command that does so. This ADR records
 how apply closes, since the wiring (where the DSN lives, how a dataset name resolves
 across fresh processes) is a contestable design call, not a mechanical detail.
 
@@ -40,7 +40,7 @@ across fresh processes) is a contestable design call, not a mechanical detail.
 
 ## Considered options
 
-1. **Query-time federation** — workups query the user's Postgres live, per-question.
+1. **Query-time federation**: workups query the user's Postgres live, per-question.
    *Rejected.* Unbounded (every store/dialect becomes a live tool surface), and it
    breaks the read-only-MCP-over-our-own-stores governance posture. The 2026 pattern
    keeps sources behind a declarative layer; ingest-then-query is the bounded form.
@@ -71,7 +71,7 @@ Adopt **option 3**.
 - **Source DSN from env, never argv.** The `[dataset]` header names the env var
   (`dsn_env`, default `ARIADNE_SOURCE_DSN`) holding the connection string. The row
   reader connects **lazily, inside `load()`**, opening a short-lived read-only
-  connection per table — so only `index` ever touches the source database;
+  connection per table, so only `index` ever touches the source database;
   `workup` / `eval` register the adapter but never open it. One `_source_dsn`
   resolver is shared with `ariadne map`, whose `--dsn` flag becomes an optional
   override of the same env var (DRY; the env path is documented as primary).
@@ -93,13 +93,13 @@ gated.
   governance spine is untouched. The source DB is read once, at ingest, over
   short-lived read-only connections, with the credential off the command line.
 - A second store dialect (CSV, Neo4j-as-source, …) is a new reader + header, not a
-  new resolution path — discovery, naming, and the indexer are dialect-agnostic.
+  new resolution path, discovery, naming, and the indexer are dialect-agnostic.
 - The `[dataset]` header is additive: a header-less `mapping.toml` still parses for
   the existing validator/adapter tests; only registration needs the header.
 
-Sources: avoid secrets on the command line (argv visible in process listings) —
+Sources: avoid secrets on the command line (argv visible in process listings),
 [smallstep, *How to Handle Secrets on the Command Line*](https://smallstep.com/blog/command-line-secrets/);
-connection strings out of source/argv, env or a vault —
+connection strings out of source/argv, env or a vault,
 [*Securing Connection Strings*](https://dev.to/chami/securing-connection-strings-best-practices-for-development-and-production-3cj0);
 psycopg / libpq environment-variable connection parameters
 ([PostgreSQL libpq env vars](https://www.postgresql.org/docs/current/libpq-envars.html));

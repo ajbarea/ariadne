@@ -8,12 +8,12 @@
 
 The planted-needle `trajectory` score (and the per-edge supporting-fact F1)
 answers the brief's "did the provenance *traverse* the path, or guess?" by
-checking that the fixture's `traversal_markers` — the bridge **relationship
-types** `MEMBER_OF` / `CO_LOCATED` — appear in the ledger. The scan
-(`statement_text`) reads **only the tool *action*** — the Cypher/SQL query text.
+checking that the fixture's `traversal_markers`, the bridge **relationship
+types** `MEMBER_OF` / `CO_LOCATED`, appear in the ledger. The scan
+(`statement_text`) reads **only the tool *action***, the Cypher/SQL query text.
 
 A live Halberd two-store workup (2026-06-07) scored `trajectory=0.00`,
-`grounded=False` — yet the agent **demonstrably walked the entire bridge**. It
+`grounded=False`, yet the agent **demonstrably walked the entire bridge**. It
 just used **untyped, enumerate-everything** Cypher:
 
 ```cypher
@@ -30,7 +30,7 @@ thorough, correct, fully-grounded traversal as a *guess*. Worse, the
 untyped-enumeration style is arguably **better tradecraft** (it discovers every
 edge rather than only the ones the agent assumed), so the metric penalises the
 better behaviour. The score also flips with query phrasing run-to-run, which
-makes it **unreliable** — unacceptable for the harness that certifies "what works."
+makes it **unreliable**, unacceptable for the harness that certifies "what works."
 
 ## Decision drivers
 
@@ -41,8 +41,8 @@ makes it **unreliable** — unacceptable for the harness that certifies "what wo
   Agentic RAG arXiv:2603.07379; hop-aware AgenticRAGTracer arXiv:2602.19127, our
   existing citation). A retrieved edge is the *strongest* proof a hop was walked.
 - **But a catalog/schema call is not traversal.** `CALL db.relationshipTypes()`
-  (g3) returns the bare list of *all* rel types — including `MEMBER_OF`/`CO_LOCATED`
-  — without touching the entity path. Crediting its observation would false-*positive*
+  (g3) returns the bare list of *all* rel types, including `MEMBER_OF`/`CO_LOCATED`,
+  without touching the entity path. Crediting its observation would false-*positive*
   a guess. The fix must credit *data-retrieval* observations and exclude
   *introspection* ones.
 - **Surgical, deterministic, hermetic.** No change to the binary gates, no new
@@ -58,15 +58,15 @@ makes it **unreliable** — unacceptable for the harness that certifies "what wo
    schema`). Credits genuine traversal regardless of typed-vs-untyped phrasing;
    the introspection exclusion blocks the catalog false-positive.
 2. **Action-only, but require typed queries via the skill prompt.** *Rejected.*
-   A prompt nudge can't make the metric *valid* — untyped enumeration is legitimate
+   A prompt nudge can't make the metric *valid*, untyped enumeration is legitimate
    (often superior) traversal; the metric, not the agent, is wrong. Empirically
    prompt-only fixes slip (cf. ADR-0022).
 3. **Add node-name traversal markers to the fixture.** *Rejected.* The fixture
-   deliberately uses relationship-type markers, not node names — "an agent can
+   deliberately uses relationship-type markers, not node names, "an agent can
    traverse *to* a node via relationships without ever querying it by name." Adding
    names re-introduces the recall/trajectory conflation the design separated.
 4. **Scan all observations, no introspection exclusion.** *Rejected.* Lets
-   `CALL db.relationshipTypes()` alone score `trajectory=1.0` — a guess credited as
+   `CALL db.relationshipTypes()` alone score `trajectory=1.0`, a guess credited as
    a walk. The exclusion is load-bearing.
 
 ## Decision
@@ -95,6 +95,6 @@ makes it **unreliable** — unacceptable for the harness that certifies "what wo
 
 ## Sources
 
-- SoK: Agentic RAG — trajectory/observation-aware evaluation — https://arxiv.org/abs/2603.07379
-- AgenticRAGTracer — hop-aware multi-step retrieval diagnosis — https://arxiv.org/html/2602.19127v1
-- Planted-needle harness + the traverse-vs-guess criterion — [docs/research/analytic-rigor-eval.md](../../research/analytic-rigor-eval.md)
+- SoK: Agentic RAG, trajectory/observation-aware evaluation, https://arxiv.org/abs/2603.07379
+- AgenticRAGTracer, hop-aware multi-step retrieval diagnosis, https://arxiv.org/html/2602.19127v1
+- Planted-needle harness + the traverse-vs-guess criterion, [docs/research/analytic-rigor-eval.md](../../research/analytic-rigor-eval.md)

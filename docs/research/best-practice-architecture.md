@@ -66,7 +66,7 @@ the pattern holds.)*
 ## 2. Multi-hop reasoning & GraphRAG
 
 **GraphRAG is the core retrieval capability** for following organizational
-hierarchies and implicit relationships. It leverages the structural/relational
+hierarchies and implicit relationships. It uses the structural/relational
 information among entities to capture relational knowledge that flat chunk-RAG
 cannot, and decomposes into a canonical three-stage architecture: **Graph-Based
 Indexing → Graph-Guided Retrieval → Graph-Enhanced Generation**. The multi-hop,
@@ -206,24 +206,24 @@ designs survives; the absolute hallucination numbers do not.
 
 1. **Air-gapped fork**: which open-weight models, self-hosted MCP servers, and
    local graph/vector stores substitute for frontier Claude + managed cloud MCP,
-   and what capability is lost?
-   — **Resolved (2026-06-04)** by [open-weight-validation.md](open-weight-validation.md):
+   and what capability is lost?,
+   **Resolved (2026-06-04)** by [open-weight-validation.md](open-weight-validation.md):
    the fork is a single seam at the orchestrator model ([ADR-0012](../architecture/decisions/0012-cloud-vs-air-gapped-deployment-fork.md)),
    narrowing this to "which open-weight model clears the eval bar," now measured.
 2. **Analytic rigor mechanisms**: best-practice provenance/citation tracking,
    grounding, confidence/uncertainty quantification, and applying **structured
    analytic techniques** (intelligence tradecraft) to agent outputs; how success
    is measured (traversal, cross-modal reconciliation, pivot-burden reduction,
-   non-obvious connections).
-   — **Resolved (2026-06-02)** by [analytic-rigor-eval.md](analytic-rigor-eval.md):
+   non-obvious connections).,
+   **Resolved (2026-06-02)** by [analytic-rigor-eval.md](analytic-rigor-eval.md):
    NLI citation entailment, ICD-203/206 tradecraft linting, planted-needle + LLM-rubric eval.
 3. **Entity resolution / record linkage**: reconciling one entity across graph,
    relational, and unstructured stores, and how the agent decides which store to
-   query and resolves conflicts.
-   — **Open.** Not yet addressed by a dedicated pass.
+   query and resolves conflicts.,
+   **Open.** Not yet addressed by a dedicated pass.
 4. **Validated MVP & phased order**: the building blocks are established, but no
-   empirically tested minimal end-to-end configuration was verified.
-   — **Partly addressed.** Phases 1–2 shipped and the open-weight run exercised
+   empirically tested minimal end-to-end configuration was verified.,
+   **Partly addressed.** Phases 1–2 shipped and the open-weight run exercised
    the end-to-end slice (`ariadne workup … --sql`); the full phased order is not
    yet proven.
 

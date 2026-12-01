@@ -53,7 +53,7 @@ hybrid leg (ADR-0007).
 One unified text+image+video+audio vector space; no conversion pipeline; the
 multimodal-similarity leader.
 
-- **Pros:** simplest cross-modal recall; no OCR/VQA pipeline; state-of-the-art on
+- **Pros:** simplest cross-modal recall; no OCR/VQA pipeline; leading results on
   multimodal retrieval benchmarks; 3,072-dim with Matryoshka downscaling.
 - **Cons (decisive for Ariadne):** **cloud-API-only**: Gemini API / Vertex AI,
   **no open weights, no self-hosted or on-device option**: so you would ship
