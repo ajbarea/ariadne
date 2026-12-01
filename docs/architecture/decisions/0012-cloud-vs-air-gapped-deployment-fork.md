@@ -1,4 +1,4 @@
-# 0012, Cloud vs. air-gapped deployment fork
+# 0012. Cloud vs. air-gapped deployment fork
 
 - **Status:** Accepted (2026-06-04)
 - **Deciders:** Ariadne maintainers

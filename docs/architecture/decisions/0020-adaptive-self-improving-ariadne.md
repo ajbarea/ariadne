@@ -1,4 +1,4 @@
-# 0020, Adaptive & self-improving Ariadne: bounded and audited, on a propose→ratify→freeze spine
+# 0020. Adaptive & self-improving Ariadne: bounded and audited, on a propose→ratify→freeze spine
 
 - **Status:** Accepted (2026-06-05)
 - **Deciders:** Ariadne maintainers
@@ -25,7 +25,7 @@ dynamic Ariadne "as recursively self-improving as possible."
   bounded form that keeps those human.
 - **2026 self-improvement practice.** The deployable pattern is skill libraries +
   procedural memory + reflexion + *audited* skill-graph improvement with verifiable
-  rewards, every serious source warns that deployed self-improvement invites
+  rewards, and every serious source warns that deployed self-improvement invites
   reward-hacking and untraceable drift unless "design rules and tests govern what
   changes are allowed."
 - **Build on what exists.** Ariadne already has the canonical-schema seam, MCP tool
@@ -45,15 +45,15 @@ dynamic Ariadne "as recursively self-improving as possible."
    agent *proposes* declarative artifacts (schema mappings, ontologies, named
    skills); a human *ratifies*; the artifact is *frozen* as config the deterministic
    gates keep checking. Self-improvement edits only those declarative, ratified
-   artifacts, never the gates, scorers, governance, or code.
+   artifacts; never the gates, scorers, governance, or code.
 
 ## Decision
 
 Adopt **option 3**. Architecturally, two axes ride the one spine:
 
-- **Axis A, Adaptivity:** schema introspection (A1), a declarative user
+- **Axis A (adaptivity):** schema introspection (A1), a declarative user
   ontology/semantic layer (A2), dynamic MCP tool registration (A3).
-- **Axis B, Self-improvement (bounded, audited):** learned mappings as procedural
+- **Axis B (self-improvement, bounded and audited):** learned mappings as procedural
   memory (B1), learned analytic skills (B2), reflexion over the eval harness (B3).
 
 **The hard boundary (the safety architecture):** the self-improvement loop edits
@@ -74,7 +74,7 @@ later.
 ## Consequences
 
 - Ariadne moves from code-extensible toward runtime-adaptive **and** experience-
-  improving, while every change stays auditable and human-ratified, the governance
+  improving, while every change stays auditable and human-ratified; the governance
   spine is preserved, not bypassed.
 - The eval harness and provenance audit are repurposed as the reward signal and
   audit trail for a self-improvement loop, a differentiated position most agents

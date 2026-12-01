@@ -1,4 +1,4 @@
-# 0011, LLM-rubric scoring of analytic standards (ICD-203)
+# 0011. LLM-rubric scoring of analytic standards (ICD-203)
 
 - **Status:** Accepted (2026-06-04)
 - **Deciders:** Ariadne maintainers

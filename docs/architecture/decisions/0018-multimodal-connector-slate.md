@@ -1,4 +1,4 @@
-# 0018, Multimodal connector slate: text / audio / relational shipped, video deferred
+# 0018. Multimodal connector slate: text / audio / relational shipped, video deferred
 
 - **Status:** Accepted (2026-06-05)
 - **Deciders:** Ariadne maintainers
@@ -38,14 +38,14 @@ Ship a four-kind slate, three connectors now:
 datasets, the field is dominated by robotics manipulation (LeRobot / DROID /
 bridge / fractal / behavior / RoboTwin / EBench), sign-language gesture sets, VLM
 *training* corpora (LLaVA-OneVision), test/junk repos, and QA benchmarks
-(MSR-VTT, Video-MME), none entity-rich for intelligence sensemaking. MSR-VTT
+(MSR-VTT, Video-MME): none entity-rich for intelligence sensemaking. MSR-VTT
 (generic captioned clips) was explicitly rejected. Per ADR-0008, video would be a
 fourth *modality* but the same *mechanism* WorldSpeech already proves
 (non-text sensory → text → reason), so forcing a mismatched video set would lower
 quality for no analytic gain.
 
 **Landing criteria** (any video connector must meet all, so this is not a
-forever-defer): (1) entity-rich, named people / orgs / events; (2) HF-streamable
+forever-defer): (1) entity-rich (named people / orgs / events); (2) HF-streamable
 or cache-aware-downloadable; (3) ships text annotations (transcript / caption /
 description) so agentic-to-text needs no live model; (4) acceptable license. The
 likely source is broadcast-news / hearing transcripts found via full-text search,
@@ -67,4 +67,4 @@ not the download charts.
 - Enron / WorldSpeech / Lahman dataset cards on the HF Hub (linked from the
   adapters in `src/ariadne/datasets/`).
 - HF "most downloads" video listing (2026-06): robotics / gesture / training /
-  benchmark dominated, surveyed during selection.
+  benchmark dominated; surveyed during selection.

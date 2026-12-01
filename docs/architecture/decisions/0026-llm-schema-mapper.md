@@ -1,4 +1,4 @@
-# 0026, LLM-backed schema mapper: forced tool-use + a bounded, validator-terminated retry loop
+# 0026. LLM-backed schema mapper: forced tool-use + a bounded, validator-terminated retry loop
 
 - **Status:** Accepted (2026-06-07)
 - **Deciders:** Ariadne maintainers
@@ -10,13 +10,13 @@
 introspection + the agent does iterative schema-linking." The introspection,
 a deterministic `BaselineMapper`, the structural validator, and the whole
 freeze → apply path shipped ([ADR-0025](0025-applying-a-ratified-mapping.md)).
-What is left of A1 is the **agentic** half: an LLM that *proposes* the mapping,
-which tables are which canonical entity type, which columns are intrinsic
-attributes vs. which foreign keys are relationships, instead of the baseline's
+What is left of A1 is the **agentic** half: an LLM that *proposes* the mapping
+(which tables are which canonical entity type, which columns are intrinsic
+attributes vs. which foreign keys are relationships) instead of the baseline's
 table-name heuristics. The mapper is already an injected `SchemaMapper` Protocol
 (`propose(summary) -> Mapping`), so this adds a second implementation, not a new
-seam. The design question, how the model returns the mapping, and how a wrong
-proposal is corrected, is contestable, hence this ADR.
+seam. The design question (how the model returns the mapping, and how a wrong
+proposal is corrected) is contestable, hence this ADR.
 
 ## Decision drivers
 
@@ -24,7 +24,7 @@ proposal is corrected, is contestable, hence this ADR.
   into one is the brittle path. June-2026 practice for LLM structured output is
   "define a schema, add a validator, wire a repair loop."
 - **The validator already exists and is deterministic.** `validate_mapping`
-  catches the exact failure LLM schema-mappers make, entities that "look right"
+  catches the exact failure LLM schema-mappers make: entities that "look right"
   but can't load because a column is misnamed or an edge endpoint is unmapped.
   It should *terminate* the loop, not the model's own self-judgment.
 - **Mirror what already works in this codebase.** `evaluation/judge.py` (forced
@@ -41,7 +41,7 @@ proposal is corrected, is contestable, hence this ADR.
    the API already provides.
 2. **Full AutoLink-style agentic schema exploration** (the agent explores/expands
    a linked subset without ever seeing the full schema; [arXiv:2511.17190](https://arxiv.org/pdf/2511.17190)).
-   *Rejected for now.* That solves *scale*, schemas too large to fit in context,
+   *Rejected for now.* That solves *scale*: schemas too large to fit in context,
    the text-to-SQL setting. Ariadne's introspected schemas are small (a handful of
    tables) and fit in one prompt, so the multi-step exploration loop is speculative
    generality (YAGNI). Recorded as the deferred path for when a user points Ariadne
@@ -69,9 +69,9 @@ implementing the existing `SchemaMapper` Protocol.
   max_attempts)` loops: propose → `parse_mapping` → `validate_mapping`; on a parse
   failure or any structural error it re-prompts with those errors; it stops on a
   clean validation or when `max_attempts` is hit, returning the best draft either
-  way (the draft is written regardless, a human ratifies, and `propose_and_write`
+  way (the draft is written regardless; a human ratifies, and `propose_and_write`
   re-surfaces any residual errors). The deterministic validator is the gate, never
-  the model's self-assessment, the same anti-self-refinement-degradation stance as
+  the model's self-assessment. This is the same anti-self-refinement-degradation stance as
   `repair.py`.
 - **Injected `call_llm` seam.** `propose_with_repair` takes `call_llm: Callable[[str],
   dict]` (prompt → tool input), so the loop is unit-tested hermetically with a fake
@@ -93,15 +93,15 @@ implementing the existing `SchemaMapper` Protocol.
   (≤ `max_attempts` calls), terminated by a deterministic check rather than the
   model's own judgment.
 - Large-schema scaling (AutoLink-style exploration) is explicitly deferred, not
-  precluded, it would slot in behind the same `SchemaMapper` Protocol.
+  precluded: it would slot in behind the same `SchemaMapper` Protocol.
 - One more optional extra to keep pinned; it shares the `anthropic` client with
   `rubric`.
 
-Sources: AutoLink agentic schema linking (the deferred large-schema path),
+Sources: AutoLink agentic schema linking (the deferred large-schema path):
 [arXiv:2511.17190](https://arxiv.org/pdf/2511.17190); in-depth analysis of
-LLM-based schema linking,
+LLM-based schema linking:
 [IBM Research, EDBT 2026](https://research.ibm.com/publications/in-depth-analysis-of-llm-based-schema-linking);
-structured output = schema + validator + repair loop (2026 practice),
+structured output = schema + validator + repair loop (2026 practice):
 [Structured Outputs: Schema Validation for Real Pipelines](https://collinwilkins.com/articles/structured-output);
-bounded, deterministically-terminated refinement,
+bounded, deterministically-terminated refinement:
 [Self-Refine, arXiv:2303.17651](https://arxiv.org/abs/2303.17651) (via [ADR-0022](0022-citation-recall-coverage-hardening.md)).

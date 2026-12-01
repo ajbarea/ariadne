@@ -1,4 +1,4 @@
-# 0022, Citation-recall coverage hardening: a P-Cite repair loop + abbreviation-robust segmentation
+# 0022. Citation-recall coverage hardening: a P-Cite repair loop + abbreviation-robust segmentation
 
 - **Status:** Accepted (2026-06-07)
 - **Deciders:** Ariadne maintainers
@@ -15,7 +15,7 @@ show two distinct causes:
   judgments) sit in their own paragraphs without the `[cite:gN]` of their basis,
   even though that evidence is cited in the bullets just above. The entity-workup
   skill has instructed against this since `547bc81` (2026-06-04) and the agent still
-  slips, a prompt-only fix is empirically insufficient.
+  slips; a prompt-only fix is empirically insufficient.
 - **A gate false-positive (1/7):** a fully-cited enron sentence is mis-flagged
   because the naive sentence splitter breaks on the period inside **"i.e."** and
   orphans the tail past the last citation.
@@ -48,15 +48,15 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 1. **Gate-driven P-Cite repair loop.** *Chosen.* After the G-Cite draft, the
    deterministic gate finds uncited claims; a bounded post-hoc pass attaches the
    `[cite:gN]` from the ledger (or softens an ungroundable claim); the gate re-checks
-   and terminates. Adds P-Cite's coverage on top of G-Cite's precision, the
-   documented high-stakes hybrid, using the gate we already have as the loop
+   and terminates. Adds P-Cite's coverage on top of G-Cite's precision (the
+   documented high-stakes hybrid), using the gate we already have as the loop
    terminator, sidestepping self-refinement degradation. Cost is conditional (fires
    only on imperfect drafts) and bounded (≤2 passes).
 2. **Stronger prompt only** (more forceful skill template, worked examples).
    *Rejected.* Already in place since 2026-06-04 and fails live; G-Cite's coverage
    ceiling is structural, not a wording problem.
 3. **Exempt synthesis/ACH headlines from recall in the gate.** *Rejected.* Puts a
-   hole in the rigor centerpiece; the synthesis claims *should* be grounded, the
+   hole in the rigor centerpiece; the synthesis claims *should* be grounded: the
    evidence exists in the ledger, the agent just failed to carry the cite.
 4. **Constrained/structured decoding or a claim-assertion tool protocol.**
    *Rejected (YAGNI / over-build).* Large architectural change for a demonstrated
@@ -66,12 +66,12 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 ### Sentence segmentation
 
 5. **PySBD (rule-based, abbreviation-aware).** *Chosen.* Zero runtime dependencies,
-   offline, deterministic, preserves the gate's hermetic property; 97.92% Golden
+   offline, and deterministic, so it preserves the gate's hermetic property; 97.92% Golden
    Rule Set (`# research(2026-06): arXiv:2010.09657`). Handles `i.e.`/`e.g.`/`U.S.`/
    decimals/titles as a class, not case-by-case.
 6. **Curated regex abbreviation guard.** *Rejected.* Hermetic and dep-free, but a
    partial reimplementation of a solved problem that will keep leaking on
-   un-enumerated abbreviations, the expedient patch the ROADMAP says to avoid.
+   un-enumerated abbreviations. It is the expedient patch the ROADMAP says to avoid.
 7. **spaCy / wtpsplit (ML) segmenters.** *Rejected.* Accurate but pull heavy/model
    dependencies and break the hermetic default path; overkill for the gate.
 
@@ -97,13 +97,13 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
   deterministic property is preserved.
 - **Costs:** a conditional extra LLM call when a draft has gaps (bounded, profile
   model); a graceful exit 1 remains possible if the model cannot ground a claim in
-  ≤2 passes (correct behavior, the gate still has teeth). `pysbd` is rule-frozen
-  (last release 2021), acceptable and arguably desirable for a deterministic gate.
+  ≤2 passes (correct behavior: the gate still has teeth). `pysbd` is rule-frozen
+  (last release 2021), which is acceptable and arguably desirable for a deterministic gate.
 
 ## Sources
 
-- Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes), https://arxiv.org/abs/2509.21557
-- Multi-Stage Self-Verification (citation refinement), https://arxiv.org/pdf/2509.05741
-- Self-Refine (iteration degradation → bound + deterministic terminator), https://arxiv.org/abs/2303.17651
-- PySBD: Pragmatic Sentence Boundary Disambiguation, https://arxiv.org/abs/2010.09657
-- ALCE citation precision/recall (existing gate basis), https://arxiv.org/abs/2305.14627
+- Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes): https://arxiv.org/abs/2509.21557
+- Multi-Stage Self-Verification (citation refinement): https://arxiv.org/pdf/2509.05741
+- Self-Refine (iteration degradation → bound + deterministic terminator): https://arxiv.org/abs/2303.17651
+- PySBD: Pragmatic Sentence Boundary Disambiguation: https://arxiv.org/abs/2010.09657
+- ALCE citation precision/recall (existing gate basis): https://arxiv.org/abs/2305.14627

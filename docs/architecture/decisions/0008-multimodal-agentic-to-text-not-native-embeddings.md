@@ -1,4 +1,4 @@
-# 0008, Multimodal fusion via agentic-to-text, not native multimodal embeddings
+# 0008. Multimodal fusion via agentic-to-text, not native multimodal embeddings
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers

@@ -68,8 +68,8 @@ ability to:
 
 Ariadne is conceived as an umbrella effort. It does not duplicate
 companion-project work; it defines integration interfaces so that external
-capabilities, graph-extraction pipelines, entity-resolution models,
-multimodal indexing schemes, can be surfaced as callable tools within the
+capabilities (graph-extraction pipelines, entity-resolution models,
+multimodal indexing schemes) can be surfaced as callable tools within the
 harness. It is both a standalone research contribution and a unifying
 demonstration layer for a wider analytic toolchain.
 
@@ -136,7 +136,7 @@ export CLAUDE_CODE_ENABLE_TELEMETRY=1
 What is emitted per workup:
 
 - **`invoke_agent` span**: covers the full workup; duration = task time.
-- **`ariadne.workups` counter** and **`ariadne.workup.duration` histogram**,
+- **`ariadne.workups` counter** and **`ariadne.workup.duration` histogram**:
   latency and throughput.
 - **`ariadne.evidence.calls` counter**: evidence-tool calls (from the
   provenance ledger); surfaces existing `provenance.jsonl` data.
@@ -144,7 +144,7 @@ What is emitted per workup:
   surfaces existing `citations.json` gate output.
 - **Span attributes** for citation compliance (`citation.ok`, `citation.uncited`,
   `citation.unsupported`) and tradecraft compliance (`tradecraft.estimative_terms`,
-  `tradecraft.has_confidence`), surfaces existing `tradecraft.json` output.
+  `tradecraft.has_confidence`); surfaces existing `tradecraft.json` output.
 
 When `CLAUDE_CODE_ENABLE_TELEMETRY=1` is set, the Agent SDK's per-LLM-call spans
 nest under Ariadne's `invoke_agent` span, so one trace covers the full workup.

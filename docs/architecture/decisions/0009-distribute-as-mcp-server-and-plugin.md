@@ -1,4 +1,4 @@
-# 0009, Distribute Ariadne as an MCP server, wrapped in a Claude Code plugin
+# 0009. Distribute Ariadne as an MCP server, wrapped in a Claude Code plugin
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers

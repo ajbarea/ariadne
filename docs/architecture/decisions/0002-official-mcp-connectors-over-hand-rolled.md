@@ -1,4 +1,4 @@
-# 0002, Use official MCP connectors over hand-rolled wrappers
+# 0002. Use official MCP connectors over hand-rolled wrappers
 
 - **Status:** Accepted (2026-06-01)
 - **Deciders:** Ariadne maintainers

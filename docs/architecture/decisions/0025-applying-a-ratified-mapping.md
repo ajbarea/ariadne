@@ -1,4 +1,4 @@
-# 0025, Applying a ratified mapping: env-discovered dataset, ingest-time, DSN from env
+# 0025. Applying a ratified mapping: env-discovered dataset, ingest-time, DSN from env
 
 - **Status:** Accepted (2026-06-07)
 - **Deciders:** Ariadne maintainers
@@ -93,13 +93,13 @@ gated.
   governance spine is untouched. The source DB is read once, at ingest, over
   short-lived read-only connections, with the credential off the command line.
 - A second store dialect (CSV, Neo4j-as-source, …) is a new reader + header, not a
-  new resolution path, discovery, naming, and the indexer are dialect-agnostic.
+  new resolution path: discovery, naming, and the indexer are dialect-agnostic.
 - The `[dataset]` header is additive: a header-less `mapping.toml` still parses for
   the existing validator/adapter tests; only registration needs the header.
 
-Sources: avoid secrets on the command line (argv visible in process listings),
+Sources: avoid secrets on the command line (argv visible in process listings):
 [smallstep, *How to Handle Secrets on the Command Line*](https://smallstep.com/blog/command-line-secrets/);
-connection strings out of source/argv, env or a vault,
+connection strings out of source/argv, env or a vault:
 [*Securing Connection Strings*](https://dev.to/chami/securing-connection-strings-best-practices-for-development-and-production-3cj0);
 psycopg / libpq environment-variable connection parameters
 ([PostgreSQL libpq env vars](https://www.postgresql.org/docs/current/libpq-envars.html));

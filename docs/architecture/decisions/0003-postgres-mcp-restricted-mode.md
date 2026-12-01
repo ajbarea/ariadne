@@ -1,4 +1,4 @@
-# 0003, Expose Postgres via `postgres-mcp` Restricted Mode
+# 0003. Expose Postgres via `postgres-mcp` Restricted Mode
 
 - **Status:** Accepted (2026-06-02)
 - **Deciders:** Ariadne maintainers

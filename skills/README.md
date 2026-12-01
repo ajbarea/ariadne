@@ -14,5 +14,5 @@ The shipped `entity-workup` skill: given a target entity, run the gather → act
 synthesize loop (graph relationships → structured facts → unstructured evidence → cited
 analytic note). Keep skill descriptions specific so auto-invocation triggers reliably.
 
-> Note: the SDK ignores the `allowed-tools` frontmatter field, tool access is
+> Note: the SDK ignores the `allowed-tools` frontmatter field; tool access is
 > controlled by the harness's `allowedTools`, not the skill file.
