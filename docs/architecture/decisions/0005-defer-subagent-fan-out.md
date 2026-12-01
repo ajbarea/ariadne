@@ -1,4 +1,4 @@
-# 0005, Defer subagent fan-out pending a design pass
+# 0005. Defer subagent fan-out pending a design pass
 
 - **Status:** Deferred (2026-06-02)
 - **Deciders:** Ariadne maintainers

@@ -1,4 +1,4 @@
-# 0020, Adaptive & self-improving Ariadne — bounded and audited, on a propose→ratify→freeze spine
+# 0020. Adaptive & self-improving Ariadne: bounded and audited, on a propose→ratify→freeze spine
 
 - **Status:** Accepted (2026-06-05)
 - **Deciders:** Ariadne maintainers
@@ -10,7 +10,7 @@ Ariadne generalizes at **code level** today: a new corpus needs a hand-written
 `DatasetAdapter` mapped into the canonical schema and registered in `DATASETS`
 ([ADR-0006](0006-dataset-agnostic-pipeline.md)). To be a general sensemaking harness
 it needs to (a) **adapt at runtime** to a user's own store/ontology and (b) **improve
-from experience** across repeated workups — *without* eroding the auditable,
+from experience** across repeated workups, *without* eroding the auditable,
 read-only, no-silent-merge, provenance-by-hook governance that is the project's whole
 value to an intelligence-analysis stakeholder. The trigger was a direct ask: make the
 dynamic Ariadne "as recursively self-improving as possible."
@@ -20,16 +20,16 @@ dynamic Ariadne "as recursively self-improving as possible."
 - **Governance is non-negotiable.** Any adaptive/learned change must remain
   auditable and must not let the system silently alter what it is graded against.
 - **Anthropic's RSI framing.** Recursive self-improvement is the *unbounded* form
-  (an AI autonomously designing its successor); the remaining — and explicitly
-  human — bottleneck is *judgment, verification, and direction*. We build the
+  (an AI autonomously designing its successor); the remaining, and explicitly
+  human, bottleneck is *judgment, verification, and direction*. We build the
   bounded form that keeps those human.
 - **2026 self-improvement practice.** The deployable pattern is skill libraries +
   procedural memory + reflexion + *audited* skill-graph improvement with verifiable
-  rewards — every serious source warns that deployed self-improvement invites
+  rewards, and every serious source warns that deployed self-improvement invites
   reward-hacking and untraceable drift unless "design rules and tests govern what
   changes are allowed."
 - **Build on what exists.** Ariadne already has the canonical-schema seam, MCP tool
-  families, integration ports, and — crucially — a verifiable reward (the eval
+  families, integration ports, and, crucially, a verifiable reward (the eval
   harness) and an audit trail (provenance + governance audit).
 
 ## Considered options
@@ -45,15 +45,15 @@ dynamic Ariadne "as recursively self-improving as possible."
    agent *proposes* declarative artifacts (schema mappings, ontologies, named
    skills); a human *ratifies*; the artifact is *frozen* as config the deterministic
    gates keep checking. Self-improvement edits only those declarative, ratified
-   artifacts — never the gates, scorers, governance, or code.
+   artifacts; never the gates, scorers, governance, or code.
 
 ## Decision
 
 Adopt **option 3**. Architecturally, two axes ride the one spine:
 
-- **Axis A — Adaptivity:** schema introspection (A1), a declarative user
+- **Axis A (adaptivity):** schema introspection (A1), a declarative user
   ontology/semantic layer (A2), dynamic MCP tool registration (A3).
-- **Axis B — Self-improvement (bounded, audited):** learned mappings as procedural
+- **Axis B (self-improvement, bounded and audited):** learned mappings as procedural
   memory (B1), learned analytic skills (B2), reflexion over the eval harness (B3).
 
 **The hard boundary (the safety architecture):** the self-improvement loop edits
@@ -74,7 +74,7 @@ later.
 ## Consequences
 
 - Ariadne moves from code-extensible toward runtime-adaptive **and** experience-
-  improving, while every change stays auditable and human-ratified — the governance
+  improving, while every change stays auditable and human-ratified; the governance
   spine is preserved, not bypassed.
 - The eval harness and provenance audit are repurposed as the reward signal and
   audit trail for a self-improvement loop, a differentiated position most agents

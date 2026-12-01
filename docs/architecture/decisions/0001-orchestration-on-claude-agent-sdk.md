@@ -1,4 +1,4 @@
-# 0001, Orchestrate on the Claude Agent SDK
+# 0001. Orchestrate on the Claude Agent SDK
 
 - **Status:** Accepted (2026-06-01)
 - **Deciders:** Ariadne maintainers

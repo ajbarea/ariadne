@@ -1,4 +1,4 @@
-# 0004, Keep Postgres (not Redis) for the relational store
+# 0004. Keep Postgres (not Redis) for the relational store
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers

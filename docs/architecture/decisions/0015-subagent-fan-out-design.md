@@ -1,6 +1,6 @@
-# 0015, Subagent fan-out — design specified, implementation gated
+# 0015. Subagent fan-out: design specified, implementation gated
 
-- **Status:** Accepted (2026-06-05) — the design pass [ADR-0005](0005-defer-subagent-fan-out.md) called for; extends, does not supersede, its *defer* decision
+- **Status:** Accepted (2026-06-05): the design pass [ADR-0005](0005-defer-subagent-fan-out.md) called for; extends, does not supersede, its *defer* decision
 - **Deciders:** Ariadne maintainers
 
 ## Context
@@ -14,9 +14,9 @@ fixes the design so the implementation is a known quantity when the trigger fire
 
 ## What changed since ADR-0005
 
-ADR-0005's load-bearing provenance claim — *"subagents run in isolated contexts
+ADR-0005's load-bearing provenance claim, *"subagents run in isolated contexts
 and return only a summary; their raw tool calls never reach the parent's `gN`
-hook"* — **no longer holds in the Python SDK.** Per the SDK hooks reference, a
+hook"*, **no longer holds in the Python SDK.** Per the SDK hooks reference, a
 `PostToolUse` hook fires **inside** subagents, and `agent_id` / `agent_type` are
 populated on `PreToolUse` / `PostToolUse` / `PostToolUseFailure` when it does.
 `make_provenance_hook(ledger)` is a closure registered once on the parent options;
@@ -82,14 +82,14 @@ Specified shape ("fan-out retrieval, converge to reconcile"):
   already carries subagent tool calls through the existing provenance hook.
 - **Validation owed at implementation time** (not assumed here): a smoke test that
   a worker's `mcp__*` call actually lands in the shared ledger with `agent_id`
-  set, and that the worker receives its `[cite:gN]` — the design rests on the SDK
+  set, and that the worker receives its `[cite:gN]`; the design rests on the SDK
   doc, which should be confirmed against the installed SDK version before shipping.
 - `ProvenanceLedger` may gain an optional `agent_id` column for per-worker
   attribution; the citation contract (`gN` → ledger entry) is unchanged.
 
 ## Sources
 
-- [Claude Agent SDK — hooks: `agent_id`/`agent_type` populated when a hook fires inside a subagent (Python: PreToolUse/PostToolUse/PostToolUseFailure)](https://code.claude.com/docs/en/agent-sdk/hooks)
-- [Claude Agent SDK — subagents: isolated context, only the final message returns to the parent](https://code.claude.com/docs/en/agent-sdk/subagents)
-- [Multi-agent orchestration patterns 2026 — orchestrator-worker is ~70% of production; fan-out for 4+ independent tasks when latency > cost](https://beam.ai/agentic-insights/multi-agent-orchestration-patterns-production)
-- Anthropic multi-agent research-system writeup — fan-out token cost (~15× a single agent) and the shared-context caveat (carried from the foundation research pass).
+- [Claude Agent SDK hooks: `agent_id`/`agent_type` populated when a hook fires inside a subagent (Python: PreToolUse/PostToolUse/PostToolUseFailure)](https://code.claude.com/docs/en/agent-sdk/hooks)
+- [Claude Agent SDK subagents: isolated context, only the final message returns to the parent](https://code.claude.com/docs/en/agent-sdk/subagents)
+- [Multi-agent orchestration patterns 2026: orchestrator-worker is ~70% of production; fan-out for 4+ independent tasks when latency > cost](https://beam.ai/agentic-insights/multi-agent-orchestration-patterns-production)
+- Anthropic multi-agent research-system writeup: fan-out token cost (~15× a single agent) and the shared-context caveat (carried from the foundation research pass).

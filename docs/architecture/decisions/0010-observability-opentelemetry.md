@@ -1,4 +1,4 @@
-# 0010, Observability via OpenTelemetry (GenAI semantic conventions)
+# 0010. Observability via OpenTelemetry (GenAI semantic conventions)
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers

@@ -1,4 +1,4 @@
-# 0018, Multimodal connector slate — text / audio / relational shipped, video deferred
+# 0018. Multimodal connector slate: text / audio / relational shipped, video deferred
 
 - **Status:** Accepted (2026-06-05)
 - **Deciders:** Ariadne maintainers
@@ -6,8 +6,8 @@
 ## Context
 
 To demonstrate Ariadne across heterogeneous data of different *kinds, shapes, and
-sizes* — and to stress the dataset-agnostic adapter seam ([ADR-0006](0006-dataset-agnostic-pipeline.md))
-— we add HuggingFace-backed dataset connectors beyond the synthetic seed. The goal
+sizes*, and to stress the dataset-agnostic adapter seam ([ADR-0006](0006-dataset-agnostic-pipeline.md)),
+we add HuggingFace-backed dataset connectors beyond the synthetic seed. The goal
 is breadth that proves the *sensemaking* thesis (entities, cross-source
 reconciliation, provenance), not breadth for its own sake.
 
@@ -38,14 +38,14 @@ Ship a four-kind slate, three connectors now:
 datasets, the field is dominated by robotics manipulation (LeRobot / DROID /
 bridge / fractal / behavior / RoboTwin / EBench), sign-language gesture sets, VLM
 *training* corpora (LLaVA-OneVision), test/junk repos, and QA benchmarks
-(MSR-VTT, Video-MME) — none entity-rich for intelligence sensemaking. MSR-VTT
+(MSR-VTT, Video-MME): none entity-rich for intelligence sensemaking. MSR-VTT
 (generic captioned clips) was explicitly rejected. Per ADR-0008, video would be a
 fourth *modality* but the same *mechanism* WorldSpeech already proves
 (non-text sensory → text → reason), so forcing a mismatched video set would lower
 quality for no analytic gain.
 
 **Landing criteria** (any video connector must meet all, so this is not a
-forever-defer): (1) entity-rich — named people / orgs / events; (2) HF-streamable
+forever-defer): (1) entity-rich (named people / orgs / events); (2) HF-streamable
 or cache-aware-downloadable; (3) ships text annotations (transcript / caption /
 description) so agentic-to-text needs no live model; (4) acceptable license. The
 likely source is broadcast-news / hearing transcripts found via full-text search,
@@ -54,7 +54,7 @@ not the download charts.
 ## Consequences
 
 - Three real connectors (text / audio / relational) exercise documents, speech,
-  and a clean shared-key relational schema — covering distinct shapes and sizes
+  and a clean shared-key relational schema, covering distinct shapes and sizes
   and the entity-resolution path (ADR-0016).
 - The adapter seam makes the video connector a drop-in when a dataset meets the
   criteria; no architecture change is owed.
@@ -66,5 +66,5 @@ not the download charts.
 
 - Enron / WorldSpeech / Lahman dataset cards on the HF Hub (linked from the
   adapters in `src/ariadne/datasets/`).
-- HF "most downloads" video listing (2026-06): robotics / gesture / training /
-  benchmark dominated — surveyed during selection.
+- HF "most downloads" video listing (2026-06), surveyed during selection: dominated by
+  robotics / gesture / training / benchmark entries.

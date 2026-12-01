@@ -1,4 +1,4 @@
-# 0007, Hybrid retrieval, full-text first (in-Postgres)
+# 0007. Hybrid retrieval, full-text first (in-Postgres)
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers

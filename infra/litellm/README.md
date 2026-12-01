@@ -3,8 +3,8 @@
 This is the runnable form of [ADR-0012](../../docs/architecture/decisions/0012-cloud-vs-air-gapped-deployment-fork.md):
 the deployment fork is a **single seam at the orchestrator model**. Point
 `ANTHROPIC_BASE_URL` at a LiteLLM proxy that translates the Anthropic Messages
-API to a local open-weight worker, and the entire Ariadne harness — agent loop,
-MCP tools, skills, provenance hook, citation gate, eval — runs unchanged. No
+API to a local open-weight worker, and the entire Ariadne harness (agent loop,
+MCP tools, skills, provenance hook, citation gate, eval) runs unchanged. No
 Ariadne code is model-aware.
 
 ```
@@ -17,11 +17,11 @@ Ariadne code is model-aware.
 - **LiteLLM** exposes `/v1/messages` natively and is the recommended
   Anthropic↔local translation gateway (`docs.litellm.ai/docs/anthropic_unified`).
 - **`ollama_chat/`** (not `ollama/`) routes through Ollama's `/api/chat`, which
-  carries tool calls — required for Ariadne's MCP tool loop.
+  carries tool calls, which Ariadne's MCP tool loop requires.
 - **Ollama native on macOS** uses Metal directly. A containerised vLLM under
   Colima would be CPU-only (Apple Silicon can't pass Metal into Docker), so the
   worker runs on the host, the stores run in Colima.
-- Install Ollama via the **`ollama-app` cask**, not the `ollama` formula — the
+- Install Ollama via the **`ollama-app` cask**, not the `ollama` formula: the
   formula ships without the `llama-server` runner the current engine needs.
 
 ## Run it

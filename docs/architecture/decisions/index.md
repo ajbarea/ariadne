@@ -41,27 +41,27 @@ ADR is where the *comparison* lives.
 | [0012](0012-cloud-vs-air-gapped-deployment-fork.md) | Cloud vs. air-gapped deployment fork (single seam) | Accepted |
 | [0013](0013-user-selectable-model-profiles.md) | User-selectable model profiles (curated allowlist) | Accepted |
 | [0014](0014-pgvector-for-the-semantic-leg.md) | pgvector for the semantic-leg vector store | Accepted |
-| [0015](0015-subagent-fan-out-design.md) | Subagent fan-out — design specified, implementation gated | Accepted |
-| [0016](0016-entity-resolution-across-stores.md) | Entity resolution across stores — tiered, ingestion-first | Accepted |
-| [0017](0017-interactive-workup-report.md) | Results presentation — self-contained interactive workup report | Accepted |
-| [0018](0018-multimodal-connector-slate.md) | Multimodal connector slate — text/audio/relational shipped, video deferred | Accepted |
-| [0019](0019-retrieval-side-evaluation-for-sensemaking.md) | Retrieval-side evaluation — context utilization, not precision@k | Accepted |
-| [0020](0020-adaptive-self-improving-ariadne.md) | Adaptive & self-improving Ariadne — bounded, audited, propose→ratify→freeze | Accepted |
-| [0021](0021-run-output-organization.md) | Run-output organization — immutable per-run dirs + reproducibility manifest | Accepted |
-| [0022](0022-citation-recall-coverage-hardening.md) | Citation-recall coverage hardening — P-Cite repair loop + abbreviation-robust segmentation | Accepted |
+| [0015](0015-subagent-fan-out-design.md) | Subagent fan-out: design specified, implementation gated | Accepted |
+| [0016](0016-entity-resolution-across-stores.md) | Entity resolution across stores: tiered, ingestion-first | Accepted |
+| [0017](0017-interactive-workup-report.md) | Results presentation: self-contained interactive workup report | Accepted |
+| [0018](0018-multimodal-connector-slate.md) | Multimodal connector slate: text/audio/relational shipped, video deferred | Accepted |
+| [0019](0019-retrieval-side-evaluation-for-sensemaking.md) | Retrieval-side evaluation: context utilization, not precision@k | Accepted |
+| [0020](0020-adaptive-self-improving-ariadne.md) | Adaptive & self-improving Ariadne: bounded, audited, propose→ratify→freeze | Accepted |
+| [0021](0021-run-output-organization.md) | Run-output organization: immutable per-run dirs + reproducibility manifest | Accepted |
+| [0022](0022-citation-recall-coverage-hardening.md) | Citation-recall coverage hardening: P-Cite repair loop + abbreviation-robust segmentation | Accepted |
 | [0023](0023-measuring-citation-coverage-gain.md) | Measure the P-Cite repair loop's citation-coverage gain (Δcoverage) | Accepted |
 | [0024](0024-trajectory-grades-observations.md) | Trajectory eval grades observations, not just actions | Accepted |
-| [0025](0025-applying-a-ratified-mapping.md) | Apply a ratified mapping — it self-registers as a dataset | Accepted |
-| [0026](0026-llm-schema-mapper.md) | LLM-backed schema mapper — forced tool-use + validator-terminated retry | Accepted |
-| [0027](0027-declarative-user-ontology.md) | Declarative user ontology — a lightweight TOML vocabulary the mapper maps into | Accepted |
-| [0028](0028-runtime-dataset-activation-over-mcp.md) | Runtime dataset activation over MCP — `connect_dataset` + a dynamically-registered tool | Accepted |
-| [0029](0029-distilling-analytic-skills-from-trajectories.md) | Distil analytic skills from eval-certified trajectories — `ariadne distil` (B2) | Accepted |
-| [0030](0030-reflexion-over-the-eval-harness.md) | Reflexion over the eval harness — `ariadne reflect`, grounded and gold-free (B3) | Accepted |
-| [0031](0031-net-effect-ratification-comparator.md) | Net-effect ratification comparator — `ariadne compare`, measure don't read | Accepted |
-| [0032](0032-deepening-a-skill-from-new-experience.md) | Deepening a skill from new experience — `distil --into`, bounded and compare-gated | Accepted |
-| [0033](0033-verifying-no-network-egress.md) | Verifying the air-gapped posture — a network-egress guard (`egress_guard` + autouse CI gate) | Accepted |
-| [0034](0034-automated-net-effect-ratification.md) | Automated net-effect ratification — `ariadne ratify`, produce the paired runs | Accepted |
-| [0035](0035-self-consistency-sampling-for-the-rubric-judge.md) | Self-consistency sampling for the analytic-rubric judge — median + judge-disagreement | Accepted |
+| [0025](0025-applying-a-ratified-mapping.md) | Apply a ratified mapping: it self-registers as a dataset | Accepted |
+| [0026](0026-llm-schema-mapper.md) | LLM-backed schema mapper: forced tool-use + validator-terminated retry | Accepted |
+| [0027](0027-declarative-user-ontology.md) | Declarative user ontology: a lightweight TOML vocabulary the mapper maps into | Accepted |
+| [0028](0028-runtime-dataset-activation-over-mcp.md) | Runtime dataset activation over MCP: `connect_dataset` + a dynamically-registered tool | Accepted |
+| [0029](0029-distilling-analytic-skills-from-trajectories.md) | Distil analytic skills from eval-certified trajectories: `ariadne distil` (B2) | Accepted |
+| [0030](0030-reflexion-over-the-eval-harness.md) | Reflexion over the eval harness: `ariadne reflect`, grounded and gold-free (B3) | Accepted |
+| [0031](0031-net-effect-ratification-comparator.md) | Net-effect ratification comparator: `ariadne compare`, measure don't read | Accepted |
+| [0032](0032-deepening-a-skill-from-new-experience.md) | Deepening a skill from new experience: `distil --into`, bounded and compare-gated | Accepted |
+| [0033](0033-verifying-no-network-egress.md) | Verifying the air-gapped posture: a network-egress guard (`egress_guard` + autouse CI gate) | Accepted |
+| [0034](0034-automated-net-effect-ratification.md) | Automated net-effect ratification: `ariadne ratify`, produce the paired runs | Accepted |
+| [0035](0035-self-consistency-sampling-for-the-rubric-judge.md) | Self-consistency sampling for the analytic-rubric judge: median + judge-disagreement | Accepted |
 
 ## Template
 

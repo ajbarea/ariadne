@@ -1,4 +1,4 @@
-# 0006, Dataset-agnostic pipeline (canonical schema + adapters)
+# 0006. Dataset-agnostic pipeline (canonical schema + adapters)
 
 - **Status:** Accepted (2026-06-03)
 - **Deciders:** Ariadne maintainers
