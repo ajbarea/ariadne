@@ -126,8 +126,8 @@ is, by that standard, unverified.
 
 ## Sources
 
-- Generation-Time vs. Post-hoc Citation (coverage metric + Δcoverage, P-Cite − G-Cite): https://arxiv.org/abs/2509.21557
-- Doctor-RAG: Failure-Aware Repair for Agentic RAG (Δ: absolute improvement vs unrepaired baseline): https://arxiv.org/abs/2604.00865
-- ALiiCE: Evaluating Positional Fine-grained (claim-level) Citation Generation: https://aclanthology.org/2025.naacl-long.23.pdf
-- ALCE citation precision/recall (existing gate basis): https://arxiv.org/abs/2305.14627
+- Generation-Time vs. Post-hoc Citation (coverage metric + Δcoverage, P-Cite − G-Cite), https://arxiv.org/abs/2509.21557
+- Doctor-RAG: Failure-Aware Repair for Agentic RAG (Δ: absolute improvement vs unrepaired baseline), https://arxiv.org/abs/2604.00865
+- ALiiCE: Evaluating Positional Fine-grained (claim-level) Citation Generation, https://aclanthology.org/2025.naacl-long.23.pdf
+- ALCE citation precision/recall (existing gate basis), https://arxiv.org/abs/2305.14627
 - Context-utilization precedent (descriptive, never-gated retrieval-side stat): [ADR-0019](./0019-retrieval-side-evaluation-for-sensemaking.md)

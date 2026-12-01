@@ -95,6 +95,6 @@ makes it **unreliable**, which is unacceptable for the harness that certifies "w
 
 ## Sources
 
-- SoK: Agentic RAG (trajectory/observation-aware evaluation): https://arxiv.org/abs/2603.07379
-- AgenticRAGTracer (hop-aware multi-step retrieval diagnosis): https://arxiv.org/html/2602.19127v1
+- SoK: Agentic RAG (trajectory/observation-aware evaluation), https://arxiv.org/abs/2603.07379
+- AgenticRAGTracer (hop-aware multi-step retrieval diagnosis), https://arxiv.org/html/2602.19127v1
 - Planted-needle harness + the traverse-vs-guess criterion: [docs/research/analytic-rigor-eval.md](../../research/analytic-rigor-eval.md)

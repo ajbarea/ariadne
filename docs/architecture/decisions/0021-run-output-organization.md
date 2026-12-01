@@ -32,7 +32,7 @@ discipline of never overwriting.
 - **Reuse what already exists.** `provenance.jsonl`, the OTel trace, and the
   eval/rubric scores are already produced; the manifest captures them, not recompute.
 - **Lean on the OTel trace for provenance linkage.** An agentic run already has a
-  trace identity; the run directory should reconcile with it. 2026 agentic-artifact
+  trace identity; the run directory should reconcile with it. Current (2026) agentic-artifact
   practice ties each run to its provenance trace.
 - **Clean break.** Pre-release, single maintainer: replace the old write path, do
   not carry a back-compat alias.
@@ -102,7 +102,7 @@ discipline of never overwriting.
 - Runs are preserved, immutable, and comparable; a demo's outputs survive the next
   workup, and "test every dataset" yields a legible coverage tree.
 - The manifest makes each run reproducible and self-describing, reusing artifacts
-  Ariadne already emits: a small, honest increment with no new scoring.
+  Ariadne already emits: a small increment with no new scoring.
 - The run directory reconciles with its OTel trace and provenance ledger via the
   trace8 prefix, without an opaque directory name.
 - **Costs:** disk grows monotonically (no run GC yet; a future `ariadne runs gc` if

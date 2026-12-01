@@ -66,5 +66,5 @@ not the download charts.
 
 - Enron / WorldSpeech / Lahman dataset cards on the HF Hub (linked from the
   adapters in `src/ariadne/datasets/`).
-- HF "most downloads" video listing (2026-06): robotics / gesture / training /
-  benchmark dominated; surveyed during selection.
+- HF "most downloads" video listing (2026-06), surveyed during selection: dominated by
+  robotics / gesture / training / benchmark entries.

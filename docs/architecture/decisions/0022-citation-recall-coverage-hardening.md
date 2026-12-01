@@ -102,8 +102,8 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 
 ## Sources
 
-- Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes): https://arxiv.org/abs/2509.21557
-- Multi-Stage Self-Verification (citation refinement): https://arxiv.org/pdf/2509.05741
-- Self-Refine (iteration degradation → bound + deterministic terminator): https://arxiv.org/abs/2303.17651
-- PySBD: Pragmatic Sentence Boundary Disambiguation: https://arxiv.org/abs/2010.09657
-- ALCE citation precision/recall (existing gate basis): https://arxiv.org/abs/2305.14627
+- Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes), https://arxiv.org/abs/2509.21557
+- Multi-Stage Self-Verification (citation refinement), https://arxiv.org/pdf/2509.05741
+- Self-Refine (iteration degradation → bound + deterministic terminator), https://arxiv.org/abs/2303.17651
+- PySBD: Pragmatic Sentence Boundary Disambiguation, https://arxiv.org/abs/2010.09657
+- ALCE citation precision/recall (existing gate basis), https://arxiv.org/abs/2305.14627
