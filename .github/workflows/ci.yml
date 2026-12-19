@@ -34,6 +34,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
+          # setup-uv v10.4.2 ships hashes only up to uv 0.13.12; pin Astral's x86_64 Linux hash.
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
           python-version: "3.12"
           enable-cache: true
           prune-cache: true
@@ -63,6 +65,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
+          # setup-uv v10.4.2 ships hashes only up to uv 0.13.12; pin Astral's x86_64 Linux hash.
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
           python-version: ${{ matrix.python-version }}
           enable-cache: true
           cache-suffix: py${{ matrix.python-version }}
@@ -97,6 +101,8 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
+          # setup-uv v10.4.2 ships hashes only up to uv 0.13.12; pin Astral's x86_64 Linux hash.
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
           python-version: "3.12"
           enable-cache: true
           prune-cache: true
