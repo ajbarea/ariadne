@@ -28,6 +28,7 @@ jobs:
           persist-credentials: false # don't leave the checkout token in the workspace
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: false # no cache for a publish job (cache-poisoning hardening)
       - name: Build the sdist + wheel
         run: uv build
