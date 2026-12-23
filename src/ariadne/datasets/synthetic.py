@@ -1,7 +1,7 @@
-"""The synthetic org-graph dataset as the first adapter.
+"""The synthetic org-graph dataset, the default ``--dataset``.
 
-Mirrors infra/neo4j/seed.cypher so today's behaviour flows through the new
-adapter seam. No external data; access is public.
+Mirrors the entities and relationships in infra/neo4j/seed.cypher. No external data;
+access is public.
 """
 
 from __future__ import annotations

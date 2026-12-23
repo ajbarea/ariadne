@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from claude_agent_sdk.types import McpStdioServerConfig
 
-# Server pinned in pyproject; launched on demand via uvx for a clean subprocess.
+# Launched on demand via uvx, in its own subprocess; this pin decides the version that runs.
 _SERVER_SPEC = "mcp-neo4j-cypher@0.6.0"
 
 # Read-only tool family the agent is allowed to call (write tool excluded entirely).

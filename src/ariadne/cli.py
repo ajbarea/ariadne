@@ -1,8 +1,10 @@
-"""Ariadne CLI — `ariadne workup <entity>` runs the live agent loop.
+"""Ariadne CLI: the parser, `main`, and the runner behind each subcommand.
 
-Assembles ClaudeAgentOptions (read-only Neo4j MCP server + PostToolUse provenance
-hook + entity-workup skill), runs the agent, validates citations, and persists the
-note + ledger + citation report.
+`ariadne workup <entity>` runs the live agent loop: it assembles ClaudeAgentOptions
+(read-only store MCP servers + PostToolUse provenance hook + entity-workup skill), runs
+the agent, repairs and validates citations, and persists the note, ledger, and reports.
+The other subcommands load data (`index`, `map`), score a run (`eval`, `rubric`,
+`governance`, `report`), and learn from runs (`distil`, `reflect`, `compare`, `ratify`).
 """
 
 from __future__ import annotations

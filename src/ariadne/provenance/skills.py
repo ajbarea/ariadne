@@ -16,8 +16,8 @@ locating a transcript file).
 # SDK shells out to via subprocess), not the SDK; read off the bundled CLI v2.1.169 it is
 # `skill: z.string().describe("The name of a skill ...")` + `args: z.string().optional()` — so
 # the invoked skill's name is under `skill` (`args` carries arguments, not the name). The
-# block's *live* presence in the stream is still only exercised by the deferred ratify spend
-# (ADR-0034), but the input key no longer is — it is pinned to the primary source.
+# block's *live* presence in the stream was confirmed by the 2026-06-09 `ratify` run (ADR-0034),
+# with the name under that key.
 """
 
 from __future__ import annotations
