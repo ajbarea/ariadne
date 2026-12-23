@@ -6,8 +6,8 @@
 // - a header button that hides the navigation and table of contents, remembered per
 //   reader; overrides/main.html sets data-sidebars before first paint, so a hidden
 //   state does not flash the panels in;
-// - a table wider than its column becomes a labelled region that takes keyboard
-//   focus, so it can be scrolled.
+// - a table or diagram wider than its column becomes a labelled region that takes
+//   keyboard focus, so it can be scrolled.
 (function () {
   "use strict";
   var KEY = "zensical-sidebars";
@@ -87,15 +87,17 @@
     }
   }
 
-  // Zensical's script wraps each table in .md-typeset__scrollwrap, the box that scrolls.
-  // A ResizeObserver on the box and its table re-checks it when either changes width:
-  // a window resize, the side panels toggling, or web fonts arriving.
+  // Zensical's script wraps each table in .md-typeset__scrollwrap, the box that scrolls;
+  // a diagram drawn at build time sits in figure.mermaid-svg. A ResizeObserver on the box
+  // and its table re-checks it when either changes width: a window resize, the side panels
+  // toggling, or web fonts arriving.
+  var BOXES = ".md-typeset__scrollwrap, .md-typeset .mermaid-svg";
   var names = new WeakMap();
   var observer =
     "ResizeObserver" in window
       ? new ResizeObserver(function (entries) {
           for (var i = 0; i < entries.length; i++) {
-            var box = entries[i].target.closest(".md-typeset__scrollwrap");
+            var box = entries[i].target.closest(BOXES);
             if (box) region(box);
           }
         })
@@ -115,7 +117,7 @@
 
   function focusableTables() {
     if (observer) observer.disconnect();
-    var boxes = document.querySelectorAll(".md-typeset__scrollwrap");
+    var boxes = document.querySelectorAll(BOXES);
     nameTables(boxes);
     for (var i = 0; i < boxes.length; i++) {
       region(boxes[i]);
@@ -128,12 +130,19 @@
 
   // A table's name: its caption, else the nearest heading before it in the article
   // (inside an admonition or tab too), numbered when one heading holds several tables.
+  // A diagram's name is its SVG title (Mermaid's accTitle, else its kind) with that
+  // heading.
   function nameTables(boxes) {
     var counts = new Map();
     var base = [];
     for (var i = 0; i < boxes.length; i++) {
       var caption = boxes[i].querySelector("caption");
-      var name = caption ? caption.textContent.trim() : headingBefore(boxes[i]);
+      var title = boxes[i].querySelector(":scope > svg > title");
+      var name = caption
+        ? caption.textContent.trim()
+        : title
+          ? title.textContent.trim() + ", " + headingBefore(boxes[i], "")
+          : headingBefore(boxes[i], " table");
       base.push(name);
       counts.set(name, (counts.get(name) || 0) + 1);
     }
@@ -145,7 +154,7 @@
     }
   }
 
-  function headingBefore(box) {
+  function headingBefore(box, suffix) {
     var article = box.closest("article") || document.body;
     var headings = article.querySelectorAll("h1, h2, h3, h4, h5, h6");
     var heading = null;
@@ -154,11 +163,11 @@
         heading = headings[i];
       }
     }
-    if (!heading) return "Table";
+    if (!heading) return suffix ? "Table" : "diagram";
     var copy = heading.cloneNode(true);
     var link = copy.querySelector(".headerlink");
     if (link) link.remove();
-    return copy.textContent.trim() + " table";
+    return copy.textContent.trim() + suffix;
   }
 
   function init() {
