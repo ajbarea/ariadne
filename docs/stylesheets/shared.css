@@ -62,12 +62,12 @@
   }
 }
 
-/* Mermaid diagrams are drawn at build time (docs_hooks/mermaid_svg.py), and each SVG
-   carries its own layout rules. A diagram the build could not draw goes to Zensical's
-   browser renderer as pre.mermaid-pending. While scripts run, its source stays hidden in
-   a quiet box instead of flashing before the picture replaces it; after 8 s (no network,
-   say) the source shows. Readers without scripts see the source at once. The reveal is a
-   single step, not motion. */
+/* For a site with Mermaid diagrams: the build draws each as an SVG with its own layout
+   rules (techne's docs_hooks, synced only to such a site). A diagram the build could not
+   draw goes to Zensical's browser renderer as pre.mermaid-pending. While scripts run, its
+   source stays hidden in a quiet box instead of flashing before the picture replaces it;
+   after 8 s (no network, say) the source shows. Readers without scripts see the source at
+   once. The reveal is a single step, not motion. */
 @media (scripting: enabled) {
   .md-typeset pre.mermaid-pending {
     min-height: 8rem;
@@ -165,8 +165,9 @@
 
 /* Metric-matched fallback faces for Inter and JetBrains Mono so the system fallback
    matches line height and character width until the Google web font arrives. Computed from
-   Google Fonts woff2 and local font metrics via scripts/font_fallbacks.py using the Chrome
-   / Fontaine equations (https://developer.chrome.com/blog/font-fallbacks,
+   Google Fonts woff2 and local font metrics by font_fallbacks.py, in techne's docs-site
+   skill, using the Chrome / Fontaine equations
+   (https://developer.chrome.com/blog/font-fallbacks,
    https://developer.chrome.com/blog/framework-tools-font-fallback). */
 @font-face {
   font-family: "Inter Fallback";
