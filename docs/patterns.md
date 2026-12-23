@@ -28,7 +28,7 @@ routing rules and the note template for the domain.
 **Problem.** Evidence lives in heterogeneous stores (graph, relational, text)
 with different query languages; the analyst should not pivot between them by hand.
 
-**Shape.** Expose every store as its own MCP tool family (`mcp__graph__*`,
+**Shape.** Expose every store as its own MCP tool family (`mcp__neo4j__*`,
 `mcp__postgres__*`, `mcp__ariadne__*`), all **read-only**. A lead agent routes by
 question type, graph for relationships/hierarchy/co-location, relational for
 per-entity attributes, hybrid full-text+vector for free-text, and resolves the

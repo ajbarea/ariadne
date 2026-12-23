@@ -220,7 +220,9 @@ designs survives; the absolute hallucination numbers do not.
 3. **Entity resolution / record linkage**: reconciling one entity across graph,
    relational, and unstructured stores, and how the agent decides which store to
    query and resolves conflicts.
-   **Open.** Not yet addressed by a dedicated pass.
+   **Strategy decided (2026-06)** in
+   [ADR-0016](../architecture/decisions/0016-entity-resolution-across-stores.md): a tiered
+   cascade. The exact-key tier shipped; the fuzzy and LLM-judged tiers are open.
 4. **Validated MVP & phased order**: the building blocks are established, but no
    empirically tested minimal end-to-end configuration was verified.
    **Partly addressed.** Phases 1–2 shipped and the open-weight run exercised

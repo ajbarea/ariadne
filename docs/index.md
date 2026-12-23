@@ -50,7 +50,7 @@ hide:
       </div>
       <div class="feature-card">
         <h3>Reconcile modalities</h3>
-        <p>Fuse metadata, text, imagery, and video into one analytic picture.</p>
+        <p>Fuse graph links, records, text, and speech transcripts into one analytic picture.</p>
       </div>
       <div class="feature-card">
         <h3>Reduce pivots</h3>

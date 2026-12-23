@@ -1,8 +1,8 @@
 # Research
 
 The research grounding behind Ariadne's architecture. Every committed design
-decision traces to a source here, recorded as a `# research(YYYY-MM):` note in
-the [Roadmap](../roadmap.md) and, where it became a commitment, an
+decision traces to a source here, recorded as a `# research(YYYY-MM):` note beside
+the code or plan it backs and, where it became a commitment, as an
 [Architecture Decision Record](../architecture/index.md).
 
 This directory holds **findings** (what the research learned); the **decisions**
@@ -33,10 +33,12 @@ pile:
   only `ANTHROPIC_BASE_URL` swapped, isolating which open-weight model clears the
   eval bar.
 
-Still open from the foundation pass: **entity resolution across stores** and a
-fully **empirically-validated phased order** (Phases 1–2 are shipped and the
-open-weight run exercised the end-to-end slice, but the full order is not yet
-proven). These are the next research targets.
+Still open from the foundation pass: a fully **empirically-validated phased order**
+(the open-weight run exercised the end-to-end slice, but the full order is not yet
+proven), and the upper tiers of **entity resolution across stores**. The strategy for
+those is decided in
+[ADR-0016](../architecture/decisions/0016-entity-resolution-across-stores.md); only its
+exact-key tier is built.
 
 ## Reference
 

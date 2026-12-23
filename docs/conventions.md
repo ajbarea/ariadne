@@ -7,7 +7,7 @@ Ariadne follows the techne conventions so the canonical skills (`/techne:audit`,
 
 The toolchain is invoked through one-word `make` targets, not raw tool commands.
 Required vocabulary: `setup`, `lint`, `test`, plus the richer set this repo
-adopts: `fix`, `test-unit`, `test-integration`, `validate`, `audit`, `clean`,
+adopts: `fix`, `actionlint`, `zizmor`, `test-unit`, `test-integration`, `validate`, `audit`, `clean`,
 `docs`, `dev`, `logs`, `help`. `make help` renders the list from the
 `## description` comment after each target. `.DEFAULT_GOAL := help`.
 
@@ -40,7 +40,7 @@ invokes `make` and would recurse.
 ## Data & secrets
 
 Never commit source intelligence data, credentials, or model weights. `data/`,
-`models/`, `.env*`, and `logs/` are gitignored. Connectors read endpoints and
+`models/`, `.env`, and `logs/` are gitignored. Connectors read endpoints and
 credentials from the environment, never from tracked files.
 
 ## Provenance

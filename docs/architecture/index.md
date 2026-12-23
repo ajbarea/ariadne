@@ -192,6 +192,7 @@ The pieces not yet built or still settling:
   count ≥4 or a measured latency bottleneck (design specified in
   [ADR-0015](decisions/0015-subagent-fan-out-design.md)).
 - **Entity resolution across stores**: currently a stable shared key per entity;
-  a richer resolver remains an open research question.
+  the fuzzy and LLM-judged tiers are designed but not built
+  ([ADR-0016](decisions/0016-entity-resolution-across-stores.md)).
 - **Open-weight validation**: which self-hostable model clears the eval bar
   through the air-gap seam ([open-weight validation](../research/open-weight-validation.md)).

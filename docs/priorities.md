@@ -71,18 +71,18 @@ which is why they are P0/P1 and not aspirations.
 
 | Requirement | Serves | Why deferred | Status |
 |---|---|---|---|
-| Subagent fan-out (parallel per-source workers) | scale | shared-context reconciliation + provenance redesign; ~15× tokens for a 2-store slice already scoring grounded | Deferred (ADR-0005) |
+| Subagent fan-out (parallel per-source workers) | scale | 3× to 15× the tokens for a 2-3 store slice already scoring grounded; the design is ready for when a trigger fires | Deferred (ADR-0005, ADR-0015) |
 | Multi-player shared sessions | stretch goal | no validated single-player value gap yet | Deferred |
 | Native multimodal embeddings | SC2 (media) | API-only breaks the air-gap and is an uncitable black box | Rejected (ADR-0008) |
-| Network egress *enforcement* | C-gov | curation suffices pre-deploy; enforcement is a deployment-time control | Deferred |
+| Runtime network egress *enforcement* | C-gov | a CI guard already fails the build on new egress (ADR-0033); blocking it at run time is a deployment-time control | Deferred |
 
 ## What this exposes
 
 - **P0 and P1 are essentially complete.** The demonstrable-value criteria all have
   passing metrics, and the validation spine that certifies them is shipped. That is
   the deliberate over-investment in C-spec the brief asks for.
-- **The live edge is P2 deployment validation** (ADR-0012: which open-weight model
-  clears the eval bar), exactly where current work sits.
+- **The open item in P2 is deployment validation** (ADR-0012: which open-weight model
+  clears the eval bar).
 - **Nothing in P0/P1 is blocked.** The one remaining blocked item (licensed Avocado
   data) is P2 and gated on data access, not on engineering. The PyPI publish has shipped
   (`ariadne-sensemaking`).

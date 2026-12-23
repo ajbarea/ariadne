@@ -140,11 +140,17 @@ What is emitted per workup:
   latency and throughput.
 - **`ariadne.evidence.calls` counter**: evidence-tool calls (from the
   provenance ledger); surfaces existing `provenance.jsonl` data.
-- **`ariadne.citation.failures` counter**: uncited + unsupported claims;
-  surfaces existing `citations.json` gate output.
-- **Span attributes** for citation compliance (`citation.ok`, `citation.uncited`,
-  `citation.unsupported`) and tradecraft compliance (`tradecraft.estimative_terms`,
-  `tradecraft.has_confidence`); surfaces existing `tradecraft.json` output.
+- **`ariadne.citation.failures` counter**: uncited claims, dangling
+  citations, and unsupported claims; surfaces existing `citations.json` gate output.
+- **`ariadne.governance.violations` counter**: write attempts found by the
+  read-only audit; surfaces existing `governance.json` output.
+- **Span attributes** (all prefixed `ariadne.`) for citation compliance
+  (`citation.ok`, `citation.uncited`, `citation.unsupported`), tradecraft compliance
+  (`tradecraft.estimative_terms`, `tradecraft.has_confidence`), and the read-only
+  audit (`governance.read_only_ok`, `governance.write_attempts`).
+
+`ariadne eval` adds an `evaluate` span and an `ariadne.eval.score` histogram, one
+value per scored dimension.
 
 When `CLAUDE_CODE_ENABLE_TELEMETRY=1` is set, the Agent SDK's per-LLM-call spans
 nest under Ariadne's `invoke_agent` span, so one trace covers the full workup.
@@ -155,7 +161,7 @@ for the design rationale and considered alternatives.
 ## Quickstart
 
 Work up a target entity against a graph store, open an interactive report, and score
-the run. This first run is graph-only (one store, ~90s); add `--sql --semantic` once you
+the run. This first run is graph-only (one store); add `--sql --semantic` once you
 have Postgres up for the full cross-store workup.
 
 ```bash
@@ -230,7 +236,7 @@ Archived, auditable runs (reconciled by `/techne:audit`):
 ## Documentation site
 
 Built with [Zensical](https://zensical.org/) and deployed to GitHub Pages on
-every push to `main` touching `docs/`. Serve locally:
+every push to `main` that touches the site or its locked dependencies. Serve locally:
 
 ```bash
 make docs        # uv run --group docs zensical serve

@@ -10,13 +10,14 @@ into each skill at invocation. Update on toolchain / path / tooling changes.
 - package_root: `src/ariadne/` (src-layout, single package)
 - language: Python (>=3.12,<3.15)
 - toolchain: uv (canonical); ruff (format + lint), ty (types), pytest
-- cli_entrypoint: `uv run ariadne workup <entity>` (Phase 1 — graph-backed cited-note pipeline)
+- cli_entrypoint: `uv run ariadne workup <entity>` (cited-note pipeline over graph, relational and text stores; `uv run ariadne --help` lists the other subcommands)
 - runner: `./scripts/dev-runner.sh <make-target>` → writes `logs/dev-<UTC>-<target>.log` + `logs/dev-latest.log`
-- has: Docker (Neo4j via `infra/neo4j/docker-compose.yml`), no frontend, no Rust.
-  Runtime deps: claude-agent-sdk, neo4j, mcp-neo4j-cypher.
-  Architecture: Phase 1 — read-only Neo4j MCP connector (`src/ariadne/graph/neo4j_server.py`),
+- has: Docker (Neo4j via `infra/neo4j/docker-compose.yml`, Postgres + pgvector via
+  `infra/postgres/docker-compose.yml`), no frontend, no Rust. Runtime deps: `pyproject.toml`.
+  Architecture: read-only store connectors (`src/ariadne/{graph,relational,unstructured}/`),
   entity-workup skill (`.claude/skills/entity-workup/`), PostToolUse provenance hook
-  (`src/ariadne/provenance/hook.py`), cited-note CLI (`src/ariadne/cli.py`).
+  (`src/ariadne/provenance/hook.py`), CLI (`src/ariadne/cli.py`), MCP server
+  (`src/ariadne/mcp_server.py`), eval / learning / report modules.
 
 ## audit
 
@@ -37,6 +38,7 @@ only if deps aren't installed.
 
 ### Phase 3 — Lint
 4. `make lint` — `ruff format --check`, `ruff check`, `ty check`.
+   After a workflow change also `make actionlint` and `make zizmor` (versions from `uv.lock`).
 
 ### Phase 4 — Test
 5. `make test-unit` — `pytest -m "not integration and not slow"`, parallel. Fast, hermetic.
@@ -55,7 +57,7 @@ only if deps aren't installed.
 
 Configs a CI failure traces to:
 - `pyproject.toml`, `Makefile`, `scripts/dev-runner.sh`
-- `infra/neo4j/docker-compose.yml` (integration: live Neo4j MCP)
+- `infra/{neo4j,postgres}/docker-compose.yml` (local stores)
 - `.github/workflows/{ci,docs,pin-check,zizmor,release}.yml`, `zensical.toml` (docs build), `codecov.yml`
 
 Required PR checks (7): `Lint (ruff + ty)`, `Tests (py3.12)`, `Tests (py3.13)`, `Tests (py3.14)`, `Read-only governance gate`, `pin-check`, `zizmor`. `docs.yml` builds on PRs that touch docs, `pyproject.toml` or `uv.lock` and deploys on push to main; deliberately NOT required (its path filter would leave other PRs waiting on a check that never runs).
@@ -64,7 +66,7 @@ Tool error markers (extend the default grep set):
 - `pytest`, `ruff`, `ty` (lint/test)
 - `pip-audit` / `uv audit` (advisory; informational)
 - `neo4j` / `docker` / `compose` (integration container / MCP errors)
-- `zizmor` (workflow-security findings)
+- `actionlint` (workflow syntax; a step in the lint job), `zizmor` (workflow-security findings)
 
 ## slop_ground_truth
 
@@ -77,9 +79,8 @@ Skip paths:
 - `uv.lock`, `logs/`, `infra/**/data/` (Neo4j volumes), `overrides/` (docs theme), `docs/assets/`
 
 Subagent scan-area split:
-- Package: `src/ariadne/**/*.py` (Neo4j connector, provenance hook, cited-note CLI, entity workup)
-- MCP servers: `mcp_servers/**/*.py`
-- Skills: `skills/**`, `.claude/skills/entity-workup/**`
+- Package: `src/ariadne/**/*.py`
+- Skills: `.claude/skills/entity-workup/**`, `plugins/ariadne/skills/**`
 - Scripts and tests: `scripts/**`, `tests/**/*.py`
 - Config/build: `pyproject.toml`, `Makefile`, `.github/workflows/**`, `zensical.toml`, `infra/**/docker-compose.yml`, `codecov.yml`
 - Docs (opt-in): `docs/**/*.md`

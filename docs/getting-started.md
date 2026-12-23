@@ -6,7 +6,7 @@
     loop over the seeded stores and writes a cited analytic note; `ariadne report
     <run-dir>` renders a self-contained interactive report. It also adapts to your
     own Postgres (introspect, propose a mapping, ratify) and learns from experience
-    (`distil`, `reflect`, `compare`).
+    (`distil`, `reflect`, `compare`, `ratify`).
 
     The live loop needs `ANTHROPIC_API_KEY` (plus Neo4j and Postgres for the
     relational/semantic legs); the offline commands (`report`, `eval`, `governance`,
@@ -62,7 +62,8 @@ make docs                        # uv run --group docs zensical serve
 ```
 
 It deploys automatically to GitHub Pages on every push to `main` that touches
-`docs/`, `overrides/`, `zensical.toml`, or the docs workflow itself.
+`docs/`, `overrides/`, `zensical.toml`, `pyproject.toml`, `uv.lock`, or the docs
+workflow itself.
 
 ## Project layout
 

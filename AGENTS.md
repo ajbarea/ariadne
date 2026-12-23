@@ -20,6 +20,7 @@ in [`ROADMAP.md`](ROADMAP.md) with a `# research(YYYY-MM):` provenance note.
 | Install deps                | `make setup`         |
 | Auto-fix (format + lint)    | `make fix`           |
 | Lint (CI-equivalent)        | `make lint`          |
+| Workflow checks             | `make actionlint`, `make zizmor` |
 | Unit tests (fast)           | `make test-unit`     |
 | Full test suite             | `make test`          |
 | Pre-push gate               | `make validate`      |
@@ -46,9 +47,11 @@ in [`ROADMAP.md`](ROADMAP.md) with a `# research(YYYY-MM):` provenance note.
 
 ## Where things go
 
-- Agent **tools** (custom/in-process connectors & processors) → `tools/`.
-- Agent **Skills** (packaged analytic procedures) → `skills/<name>/SKILL.md`.
-- **MCP servers** (graph / SQL / vector connectors) → `mcp_servers/`.
+- Store **connectors** (graph / SQL / hybrid search) → `src/ariadne/{graph,relational,unstructured}/`.
+- Agent **Skills** (packaged analytic procedures) → `.claude/skills/<name>/SKILL.md`; the plugin's
+  own skill → `plugins/ariadne/skills/`.
+- `tools/`, `skills/`, and `mcp_servers/` hold only a README each: what goes there, and why the
+  shipped pieces live in the package.
 - Research backing decisions → `docs/research/`.
 - Design specs → `plans/specs/`; implementation plans → `plans/`. Everything under `docs/`
   deploys to the public site, so working notes stay out of it, and every `docs/` page is in
