@@ -10,7 +10,7 @@ connector: do not re-implement security-critical read-only enforcement.
 # safest documented way to expose Postgres to an agent; the official
 # @modelcontextprotocol/server-postgres reference server had a read-only-bypass
 # SQL-injection via statement-stacking (Datadog Security Labs). See
-# docs/research/best-practice-architecture.md / ROADMAP Phase 2.
+# docs/research/best-practice-architecture.md and ADR-0003.
 """
 
 from __future__ import annotations

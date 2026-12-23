@@ -59,7 +59,13 @@ validation**: *"how do you know what works?"* Composable primitives are the SDK 
 agents, tools, skills, hooks**. Governance must be uniform across **quality, security, and data
 integrity**.
 
-**Umbrella role.** Ariadne defines [integration interfaces](./docs/integration.md) so sibling
+**Research context.** The originating agenda has five areas: *AI Evaluation*, *AI Implementation*,
+*AI Agent Development*, *Sensemaking for Large Entities*, and *Data Set Creation & Augmentation*.
+Data set creation is the shared foundation and AI evaluation is the validation framework over all
+of them. Ariadne is the **Sensemaking** effort, under **AI Agent Development**.
+
+**Umbrella role.** Ariadne is a contribution of its own and the layer that shows the others working
+together. It defines [integration interfaces](./docs/integration.md) so sibling
 contributions (graph-extraction pipelines, entity-resolution models, multimodal indexing) surface
 as callable tools. It integrates them; it does not duplicate them.
 
@@ -127,7 +133,12 @@ direction for each. The numbers are cited from ADRs, so keep them.
    ([ADR-0011](./docs/architecture/decisions/0011-llm-rubric-analytic-standards-eval.md),
    [ADR-0019](./docs/architecture/decisions/0019-retrieval-side-evaluation-for-sensemaking.md),
    [ADR-0035](./docs/architecture/decisions/0035-self-consistency-sampling-for-the-rubric-judge.md)).
-   All three tiers shipped; the deferred metrics are in the backlog.
+   All three tiers are built, but the entailment tier **crashes at the locked `transformers`
+   version** (Phase 4). The deferred metrics are in the backlog. Sources: the
+   [deterministic floor](https://futureagi.com/blog/deterministic-llm-evaluation-metrics-2026/), and
+   for checking each claim against its evidence,
+   [RAG metrics](https://futureagi.com/blog/rag-evaluation-metrics-2025/) and
+   [FACTS](https://galileo.ai/blog/deepmind-facts-framework-llm-factual-accuracy).
 6. **Cloud vs. air-gapped fork**: *settled* as a single seam at the orchestrator model
    ([ADR-0012](./docs/architecture/decisions/0012-cloud-vs-air-gapped-deployment-fork.md)).
    **Which open-weight model clears the eval bar is open** (Phase 5).
@@ -169,6 +180,11 @@ direction for each. The numbers are cited from ADRs, so keep them.
       [ADR-0018](./docs/architecture/decisions/0018-multimodal-connector-slate.md).
 
 ### Phase 4: rigor, eval & integration
+- [ ] **`workup --entail` crashes** at the locked `transformers` 5.27.1
+      ([#100](https://github.com/ajbarea/ariadne/issues/100)): the HHEM model code was
+      written for 4.x, and the security bump in
+      [#38](https://github.com/ajbarea/ariadne/pull/38) raised the cap to `<6`. It works on 4.57.6.
+      *Owes:* a fix that keeps the security patches, or another entailment model.
 - [ ] More needle fixtures.
 - [ ] Restricted-data access governance (arrives with Phase C).
 - [ ] Confidence handling in the analytic product. The provenance and citation surface shipped
@@ -192,12 +208,28 @@ direction for each. The numbers are cited from ADRs, so keep them.
       - The main loop (`claude_agent_sdk.query`) can run on a signed-in plan. Four features call
         the Messages API directly and always need a key: `mapping/llm_mapper.py`,
         `evaluation/judge.py`, `learning/distil.py`, `learning/reflect.py`.
-      - `cli.py` refuses to start without `ANTHROPIC_API_KEY`. A key that is set also wins over the
+      - `workup`, `ratify`, `rubric`, profile validation and the `--llm` options need
+        `ANTHROPIC_API_KEY` today; the other commands do not. A key that is set also wins over the
         plan, so leaving one in place bills the API silently.
-      - `# research(2026-12):` the separate monthly Agent SDK credit this plan was built on was
-        paused on 2026-06-15, so SDK use draws on the plan's normal limits
-        ([support article](https://support.claude.com/en/articles/15036540)). The
-        [Agent SDK docs](https://code.claude.com/docs/en/agent-sdk/overview) say third-party
+      - *Decided direction, if the approval question below is answered yes:* turn the key checks
+        around so the main loop runs without a key and stops only when there is no sign-in either.
+        Never set the key ourselves. Label the four direct-API features "API key only" and let them
+        degrade without one. Use `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) for headless
+        runs.
+      - *Rejected:* MCP sampling for those four features. In 2026-06 it could not force tool use,
+        which all four need. `# research(2026-12):` the spec has `toolChoice` now, but
+        [deprecated sampling](https://modelcontextprotocol.io/specification/2026-07-28/client/sampling)
+        as of 2026-07-28 and tells new code to call the provider's API directly.
+      - `# research(2026-12):` signed in with a plan, SDK use draws on the plan's normal limits; the
+        separate Agent SDK credit was paused on 2026-06-15. Since 2026-10-07, Max, Ultra and Team
+        plans include monthly API credits that cover the Agent SDK and the direct API calls, with an
+        API key from a linked Console organization
+        ([support article](https://support.claude.com/en/articles/15036540),
+        [credit terms](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)).
+        Those subscribers can already run all of Ariadne on their plan's credits with a key, so what
+        is left here is running without a key, and the Pro and Enterprise plans, which
+        get no credits.
+      - The [Agent SDK docs](https://code.claude.com/docs/en/agent-sdk/overview) say third-party
         products may not offer claude.ai login or rate limits unless Anthropic approved it, and
         name API keys as the method to use.
       - *Owes:* that approval question answered first, then an ADR.
@@ -237,8 +269,9 @@ Not dependencies. Look again when the trigger fires.
 - **Inspect AI as the eval harness.** `# research(2026-06):`
   [Inspect](https://inspect.aisi.org.uk/) is a runner and log viewer, not a metrics library;
   Ariadne's scorers would become its custom `Scorer`s. *Trigger:* a need for comparison across
-  models or fixtures, its log viewer, or a standard interface for a wider eval effort. Never as a
-  swap for working metrics.
+  models or fixtures, its log viewer, or a standard interface for a wider eval effort (the
+  [UK AISI evaluation standard](https://ukgovernmentbeis.github.io/as-evaluation-standard/)). Never
+  as a swap for working metrics.
 - **TurboQuant** for vector-index and KV-cache compression. `# research(2026-06):`
   [papers only](https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/),
   no released library as of 2026-06. *Trigger:* choosing a larger vector index, or sizing on-prem

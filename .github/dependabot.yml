@@ -19,7 +19,8 @@ updates:
     ignore:
       # HHEM-2.1-Open's trust_remote_code model targets the transformers 4.x API;
       # v5 breaks it (all_tied_weights_keys / tie_weights change, transformers#43646).
-      # The `eval` extra pins transformers<5; lift when Vectara ships a v5 HHEM.
+      # Security updates skip this ignore: #38 raised the `eval` extra's cap to <6 and
+      # the lock to 5.x, so `workup --entail` crashes until ROADMAP Phase 4 fixes it.
       - dependency-name: "transformers"
         update-types: ["version-update:semver-major"]
       # mcp 2.x drops mcp.server.fastmcp (FastMCP -> mcp.server.mcpserver.MCPServer)

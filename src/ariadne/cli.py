@@ -4,7 +4,8 @@
 (read-only store MCP servers + PostToolUse provenance hook + entity-workup skill), runs
 the agent, repairs and validates citations, and persists the note, ledger, and reports.
 The other subcommands load data (`index`, `map`), score a run (`eval`, `rubric`,
-`governance`, `report`), and learn from runs (`distil`, `reflect`, `compare`, `ratify`).
+`governance`, `report`), learn from runs (`distil`, `reflect`, `compare`, `ratify`), and
+list or check model profiles (`profiles`).
 """
 
 from __future__ import annotations

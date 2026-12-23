@@ -19,6 +19,7 @@ Nothing is in flight.
 
 - 📋 **Ariadne for research**: the next direction. Its open questions come first (ROADMAP, "Next
   direction").
+- 📋 **`workup --entail` crashes** at the locked `transformers` version (ROADMAP, Phase 4).
 - 📋 **Subscription sign-in**: check whether a published plugin may offer it before any code
   (ROADMAP, Phase 5).
 - Blocked: the Avocado adapter, on licensed data (ROADMAP, Phase 2).

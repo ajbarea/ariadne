@@ -1,4 +1,5 @@
 [project]
+# `ariadne` and `ariadne-mcp` were both taken on PyPI.
 name = "ariadne-sensemaking"
 version = "0.1.2"
 description = "Sensemaking harness for nonatomic entities: an agentic analytic interface over heterogeneous, multimodal data"
