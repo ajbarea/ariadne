@@ -1,4 +1,4 @@
-"""Hermetic tests for the unified governance/assurance verdict (ADR Phase 4 fold).
+"""Hermetic tests for the unified governance/assurance verdict.
 
 The brief requires governance uniform across **quality, security, and data
 integrity**. Four signals already measure those axes separately — the read-only

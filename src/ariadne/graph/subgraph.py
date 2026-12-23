@@ -1,4 +1,4 @@
-"""Structured neighborhood subgraph for the interactive report (ADR-0017 follow-on).
+"""Structured neighborhood subgraph for the interactive report (ADR-0017).
 
 A workup persists ``subgraph.json`` — the real entity network it traversed (nodes +
 typed relationships around the target) — so the report can draw the analytic graph

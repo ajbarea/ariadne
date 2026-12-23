@@ -111,7 +111,7 @@ def upsert_attributes(conn, records: Iterable[Canonical]) -> int:  # type: ignor
 
 
 # ---------------------------------------------------------------------------
-# Vector (pgvector) leg — B3.1
+# Vector (pgvector) leg
 # ---------------------------------------------------------------------------
 
 
@@ -148,7 +148,7 @@ def store_embeddings(conn, id_to_vec: dict[str, list[float]]) -> int:  # type: i
 
 
 # ---------------------------------------------------------------------------
-# Hybrid RRF search — B3.1 Task 3
+# Hybrid RRF search
 # ---------------------------------------------------------------------------
 
 
