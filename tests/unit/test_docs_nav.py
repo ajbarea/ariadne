@@ -5,9 +5,10 @@ A page the nav leaves out still deploys, unreachable from the site. Zensical
 those settings, so working notes belong outside docs/.
 
 A ```mermaid block left to Zensical's browser renderer shows its source until the
-library loads, then the page jumps; docs_hooks/mermaid_svg.py draws it while the
-site builds instead. Pointing the fence there means restating Zensical's default
-extension list, so the restated list is held to the installed Zensical's defaults.
+library loads, then the page jumps; docs_hooks/mermaid_svg.py, which techne syncs
+to a site with such a block, draws it while the site builds instead. Pointing the
+fence there means restating Zensical's default extension list, so the restated
+list is held to the installed Zensical's defaults.
 
 Shared by every sister docs site; the canonical copy is in techne
 (plugins/techne/skills/docs-site/templates/shared/).
