@@ -172,8 +172,8 @@ direction for each. The numbers are cited from ADRs, so keep them.
 - [ ] More needle fixtures.
 - [ ] Restricted-data access governance (arrives with Phase C).
 - [ ] Confidence handling in the analytic product. The provenance and citation surface shipped
-      ([ADR-0017](./docs/architecture/decisions/0017-interactive-workup-report.md)); today the only
-      confidence check is that the tradecraft lint looks for a stated level.
+      ([ADR-0017](./docs/architecture/decisions/0017-interactive-workup-report.md)); today the
+      tradecraft lint only checks that a confidence level is stated.
 - [ ] Run-to-run reliability of a live workup. One run proves little either way; this needs paired
       live workups measured with `ariadne compare`, which spends API credit.
 - [ ] Deferred metrics: retrieval drift and an LLM-judged passage-utility score (ADR-0019),
