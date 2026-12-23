@@ -21,7 +21,7 @@ _ENVELOPE_KEYS = frozenset({"max_turns", "max_thinking_tokens"})
 
 @dataclass(frozen=True)
 class Envelope:
-    """Per-model loop discipline (spec D6). ``None`` = use the SDK default."""
+    """Per-model loop discipline (ADR-0013). ``None`` = use the SDK default."""
 
     max_turns: int | None = None
     max_thinking_tokens: int | None = None

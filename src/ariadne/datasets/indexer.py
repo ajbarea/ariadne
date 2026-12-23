@@ -1,8 +1,9 @@
 """Canonical records -> store-load statements.
 
-Pure transform (no DB connection), so it is fully unit-testable; Phase B wires
-its output to live stores during ingestion. Phase A covers the graph
-(Entity/Relationship); Document/Attribute store-loading lands in Phase B.
+Pure transform (no DB connection), so it is fully unit-testable;
+``datasets.load.load_graph`` runs its output against a live Neo4j. Covers the graph
+records (Entity/Relationship) only: Document/Attribute records go to Postgres through
+``unstructured.document_store``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ def label(entity_type: str) -> str:
 
 
 def _props(attributes: dict[str, str], alias: str = "n") -> str:
-    # Deterministic, sorted; values are synthetic/fictional in Phase A.
+    # Sorted, so the same record always renders the same statement.
     return ", ".join(f"{alias}.{k} = {v!r}" for k, v in sorted(attributes.items()))
 
 
@@ -47,5 +48,5 @@ def index_graph(records: Iterable[Canonical]) -> list[str]:
             if rec.attributes:
                 stmt += " SET " + _props(rec.attributes, "r")
             out.append(stmt)
-        # Document / Attribute: Phase B.
+        # Document / Attribute records are loaded by unstructured.document_store.
     return out

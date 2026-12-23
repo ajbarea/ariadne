@@ -1,6 +1,6 @@
 """Citation extraction and coverage validation.
 
-The analytic note cites graph facts as ``[cite:gN]``. A note PASSES validation
+The analytic note cites retrieved facts, from any store, as ``[cite:gN]``. A note PASSES validation
 only when all of these hold:
 
 - **Precision (no dangling)** — every ``[cite:gN]`` resolves to a ledger entry

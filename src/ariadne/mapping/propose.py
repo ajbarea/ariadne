@@ -1,8 +1,8 @@
 """Propose a schema->canonical mapping (ADR-0020, the "propose" step).
 
 ``SchemaMapper`` is the injection seam: a hermetic ``BaselineMapper`` (deterministic
-heuristics, no model) ships now; an LLM-backed mapper lands later behind an extra,
-the same way the rubric judge is injected. Either way the proposal is a *draft* a
+heuristics, no model) lives here; the LLM-backed ``llm_mapper.ClaudeSchemaMapper`` sits
+behind the ``adaptive`` extra, the same way the rubric judge is injected. Either way the proposal is a *draft* a
 human ratifies — nothing here is auto-applied.
 """
 

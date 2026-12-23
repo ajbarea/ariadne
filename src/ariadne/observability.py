@@ -62,7 +62,8 @@ def workup_span(
     """A GenAI ``invoke_agent`` span wrapping a workup; its duration is the task time."""
     # research(2026-06): gen_ai.* follows the OTel GenAI semantic conventions;
     # `gen_ai.agent.name` is in the experimental agents spec and may change in the
-    # 1.0 stable semconv — revisit when it stabilizes.
+    # 1.0 stable semconv — revisit when it stabilizes. Agentic-system conventions:
+    # https://github.com/open-telemetry/semantic-conventions-genai/issues/35
     with _tracer.start_as_current_span(
         "invoke_agent",
         attributes={

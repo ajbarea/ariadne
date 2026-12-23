@@ -24,5 +24,9 @@ jobs:
           version: "0.14.0"
           # setup-uv v10.4.2 ships hashes only up to uv 0.13.12; pin Astral's x86_64 Linux hash.
           checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
-          enable-cache: false # uvx fetches one wheel; nothing worth caching
-      - run: uvx zizmor@1.25.2 .github/workflows/
+          enable-cache: false # the workflows group is two wheels; nothing worth caching
+      # Installs only the workflows group, at the zizmor version pinned in uv.lock.
+      - run: uv sync --locked --only-group workflows
+      - run: uv run --no-sync zizmor .github/workflows/
+        env:
+          GH_TOKEN: ${{ github.token }} # the online audits need it; without it they are skipped

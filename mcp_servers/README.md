@@ -11,7 +11,7 @@ official, guardrailed MCP server (ADR-0002) rather than hand-rolling one:
 Decide per store whether a connector is a separate MCP server (reusable,
 language-agnostic, isolatable) or an in-process [tool](../tools/). Credentials
 and endpoints come from the environment, never from tracked files. Grant access
-with scoped `allowedTools` patterns (e.g. `mcp__graph__*`). See the
+with scoped `allowedTools` patterns (e.g. `mcp__neo4j__*`). See the
 [SDK reference](../docs/research/claude-agent-sdk-reference.md), §5.
 
 This directory is also where **sibling-project integration interfaces**

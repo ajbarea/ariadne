@@ -12,7 +12,7 @@
 ## Do NOT call dev-runner.sh from inside a recipe — it invokes make and recurses.
 ##
 
-.PHONY: help check-env setup upgrade fix lint validate test test-unit test-integration audit clean docs dev logs logs-tail
+.PHONY: help check-env setup upgrade fix lint actionlint zizmor validate test test-unit test-integration audit clean docs dev logs logs-tail
 .DEFAULT_GOAL := help
 
 UV := uv run --no-active
@@ -43,6 +43,12 @@ lint:                   ## Format + lint + type check (no auto-fix); CI-equivale
 	@$(UV) ruff format --check .
 	@$(UV) ruff check .
 	@$(UV) ty check
+
+actionlint:             ## actionlint check of .github/workflows/ (version from uv.lock)
+	@$(UV) actionlint
+
+zizmor:                 ## zizmor security scan of .github/workflows/ (version from uv.lock)
+	@$(UV) zizmor .github/workflows/
 
 validate:               ## Fast pre-push gate: lint + unit tests
 	@$(MAKE) lint

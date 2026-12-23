@@ -2,7 +2,7 @@
 
 A living plan for the sensemaking harness. The canonical source is
 [`ROADMAP.md`](https://github.com/ajbarea/ariadne/blob/main/ROADMAP.md) in the
-repo; this page mirrors it for the docs site.
+repo, which holds the full backlog; this page is the short version for the docs site.
 
 **Stance:** ground every architectural choice in current best practice.
 Web-search the specific target's primary docs at the planning step; prefer an
@@ -20,7 +20,9 @@ still-open items as unsettled; don't harden code against one answer.
    project.
 2. **Graph / multi-hop reasoning**: GraphRAG vs. agent-driven Cypher traversal
    vs. hybrid; entity resolution across stores. *(Research: hybrid graph+text +
-   agentic correction; GraphRAG for multi-hop only.)*
+   agentic correction; GraphRAG for multi-hop only. Entity resolution is tiered:
+   exact key shipped, fuzzy and LLM-judged tiers open, see
+   [ADR-0016](architecture/decisions/0016-entity-resolution-across-stores.md).)*
 3. **Connector strategy**: MCP servers vs. in-process tools per store.
    *(Research: MCP tool families per store.)*
 4. **Multimodal processing**: extraction tools and cross-modal fusion.
@@ -43,27 +45,16 @@ still-open items as unsettled; don't harden code against one answer.
 | **2** | Heterogeneous retrieval | mostly complete: Postgres SQL connector + hybrid (full-text + vector, RRF) wired into the loop; dataset-agnostic seam; subagent fan-out deferred ([ADR-0005](architecture/decisions/0005-defer-subagent-fan-out.md)) |
 | **3** | Multimodal fusion | planned: multimodal-to-text extraction; cross-modal evidence fusion |
 | **4** | Rigor, eval & integration | mostly complete: citation gate, ICD-203 tradecraft lint, planted-needle + rubric eval, reconciliation scoring, read-only governance gate, integration interfaces |
-| **5** | Deployment hardening | mostly complete: cloud-vs-air-gapped fork resolved ([ADR-0012](architecture/decisions/0012-cloud-vs-air-gapped-deployment-fork.md)); OpenTelemetry observability; model profiles ([ADR-0013](architecture/decisions/0013-user-selectable-model-profiles.md)); published to PyPI as `ariadne-sensemaking` via trusted publishing; open-weight validation remains |
-| **6** | Adaptive & self-improving harness | first slices complete ([ADR-0020](architecture/decisions/0020-adaptive-self-improving-ariadne.md)): adapt to a user's own Postgres (introspect, propose a mapping, ratify, run the existing pipeline unchanged); a declarative user ontology; a dynamic MCP surface; and bounded, audited self-improvement, `distil` / `reflect` / `compare` / `distil --into` (learn from a good run, reflect on a poor one, measure net effect, deepen a skill) on a propose-ratify-freeze spine |
+| **5** | Deployment hardening | mostly complete: cloud-vs-air-gapped fork resolved ([ADR-0012](architecture/decisions/0012-cloud-vs-air-gapped-deployment-fork.md)); OpenTelemetry observability; a no-egress guard ([ADR-0033](architecture/decisions/0033-verifying-no-network-egress.md)); model profiles ([ADR-0013](architecture/decisions/0013-user-selectable-model-profiles.md)); published to PyPI as `ariadne-sensemaking` via trusted publishing; open-weight validation remains |
+| **6** | Adaptive & self-improving harness | first slices complete ([ADR-0020](architecture/decisions/0020-adaptive-self-improving-ariadne.md)): adapt to a user's own Postgres (introspect, propose a mapping, ratify, run the existing pipeline unchanged); a declarative user ontology; a dynamic MCP surface; and bounded, audited self-improvement, `distil` / `reflect` / `compare` / `ratify` / `distil --into` (learn from a good run, reflect on a poor one, measure net effect, run the paired trials, deepen a skill) on a propose-ratify-freeze spine |
 
-## Recently shipped
+## What comes next
 
-- **2026-06-08**: Published to PyPI as `ariadne-sensemaking` (GitHub trusted publishing);
-  first-run UX polish (corrected quickstart paths, surfaced the interactive report,
-  actionable run-dir errors, pre-flight store-reachability before the live loop).
-- **2026-06-07**: Adaptive & self-improving harness (Phase 6, first slices): schema
-  introspection into a ratified mapping that the existing pipeline runs unchanged; a
-  declarative user ontology; a dynamic MCP surface; and bounded, audited self-improvement
-  (`distil`, `reflect`, `compare`, `distil --into`) on a propose-ratify-freeze spine.
-- **2026-06-04/05**: LLM-rubric analytic-standards eval, reconciliation scoring,
-  read-only governance hard-fail gate, user-selectable model profiles,
-  integration interfaces + reusable workflow patterns, OpenTelemetry observability.
-- **2026-06-03**: Dataset-agnostic pipeline (canonical schema + adapters),
-  live indexing + hybrid full-text/semantic retrieval, Enron adapter.
-- **2026-06-02**: Heterogeneous (graph + SQL) retrieval in the live loop;
-  planted-needle eval harness; citation gate v2 (recall + entailment).
-- **2026-06-01**: Repo scaffolded; Claude Agent SDK reference captured;
-  best-practice research synthesized; Zensical docs site stood up.
+- **Ariadne for research**: point the loop at a researcher's own papers, with one verifiable
+  `.bib` as the corpus index and answers drawn from that corpus by default.
+- **Multimodal extraction**: images and video to text, then fused into the note (Phase 3).
+- **Open-weight validation**: find the self-hosted model that clears the eval bar (Phase 5).
 
-The canonical [`ROADMAP.md`](https://github.com/ajbarea/ariadne/blob/main/ROADMAP.md)
-carries the full per-item ledger with research provenance.
+Everything else waits for a trigger, written beside each item in
+[`ROADMAP.md`](https://github.com/ajbarea/ariadne/blob/main/ROADMAP.md). What has shipped, and
+why, is in the [decision log](architecture/decisions/index.md).

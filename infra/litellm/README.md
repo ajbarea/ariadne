@@ -47,8 +47,8 @@ ANTHROPIC_BASE_URL=http://localhost:4000 ANTHROPIC_API_KEY=local-no-key \
   ariadne workup Halberd --dataset synthetic --sql --out /tmp/ow
 
 # 5. Score it exactly as for the cloud model
-ariadne rubric /tmp/ow/halberd
-ariadne eval   /tmp/ow/halberd --fixture halberd --reconcile synthetic
+ariadne rubric /tmp/ow/synthetic/halberd/latest
+ariadne eval   /tmp/ow/synthetic/halberd/latest --fixture halberd --reconcile synthetic
 ```
 
 `ANTHROPIC_API_KEY` only needs to be non-empty (the local proxy ignores it);

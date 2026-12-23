@@ -62,6 +62,31 @@
   }
 }
 
+/* Mermaid diagrams are drawn at build time (docs_hooks/mermaid_svg.py), and each SVG
+   carries its own layout rules. A diagram the build could not draw goes to Zensical's
+   browser renderer as pre.mermaid-pending. While scripts run, its source stays hidden in
+   a quiet box instead of flashing before the picture replaces it; after 8 s (no network,
+   say) the source shows. Readers without scripts see the source at once. The reveal is a
+   single step, not motion. */
+@media (scripting: enabled) {
+  .md-typeset pre.mermaid-pending {
+    min-height: 8rem;
+    background-color: var(--md-code-bg-color);
+    border-radius: 0.1rem;
+  }
+
+  .md-typeset pre.mermaid-pending > code {
+    visibility: hidden;
+    animation: mermaid-source 0s 8s forwards;
+  }
+}
+
+@keyframes mermaid-source {
+  to {
+    visibility: visible;
+  }
+}
+
 /* Side panels toggle (javascripts/shared.js): hides the navigation and the
    table of contents on screens wide enough to show them, so the page takes the
    full width. Below 76.25em Zensical turns the navigation into its drawer, so the
@@ -136,4 +161,114 @@
     background-color: CanvasText;
     forced-color-adjust: none;
   }
+}
+
+/* Metric-matched fallback faces for Inter and JetBrains Mono so the system fallback
+   matches line height and character width until the Google web font arrives. Computed from
+   Google Fonts woff2 and local font metrics via scripts/font_fallbacks.py using the Chrome
+   / Fontaine equations (https://developer.chrome.com/blog/font-fallbacks,
+   https://developer.chrome.com/blog/framework-tools-font-fallback). */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Helvetica"), local("Arimo"), local("Liberation Sans");
+  font-weight: 100 599;
+  size-adjust: 107.1194%;
+  ascent-override: 90.4365%;
+  descent-override: 22.518%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial Bold"), local("Helvetica Bold"), local("Arimo Bold"), local("Liberation Sans Bold");
+  font-weight: 600 900;
+  size-adjust: 102.5432%;
+  ascent-override: 94.4723%;
+  descent-override: 23.5229%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback DejaVu";
+  src: local("DejaVu Sans");
+  font-weight: 100 599;
+  size-adjust: 93.9481%;
+  ascent-override: 103.1154%;
+  descent-override: 25.6749%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback DejaVu";
+  src: local("DejaVu Sans Bold");
+  font-weight: 600 900;
+  size-adjust: 85.7143%;
+  ascent-override: 113.0208%;
+  descent-override: 28.1413%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  src: local("Roboto");
+  font-weight: 100 599;
+  size-adjust: 107.3546%;
+  ascent-override: 90.2384%;
+  descent-override: 22.4686%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  src: local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 108.7379%;
+  ascent-override: 89.0904%;
+  descent-override: 22.1828%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New"), local("Cousine"), local("Liberation Mono"), local("Noto Mono");
+  font-weight: 100 599;
+  size-adjust: 99.9837%;
+  ascent-override: 102.0166%;
+  descent-override: 30.0049%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New Bold"), local("Cousine Bold"), local("Liberation Mono Bold");
+  font-weight: 600 900;
+  size-adjust: 99.9837%;
+  ascent-override: 102.0166%;
+  descent-override: 30.0049%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback DejaVu";
+  src: local("DejaVu Sans Mono");
+  font-weight: 100 599;
+  size-adjust: 99.6594%;
+  ascent-override: 102.3486%;
+  descent-override: 30.1025%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback DejaVu";
+  src: local("DejaVu Sans Mono Bold");
+  font-weight: 600 900;
+  size-adjust: 99.6594%;
+  ascent-override: 102.3486%;
+  descent-override: 30.1025%;
+  line-gap-override: 0%;
+}
+
+body {
+  --md-text-font-family: var(--md-text-font, _), "Inter Fallback", "Inter Fallback DejaVu", "Inter Fallback Roboto", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --md-code-font-family: var(--md-code-font, _), "JetBrains Mono Fallback", "JetBrains Mono Fallback DejaVu", SFMono-Regular, Consolas, Menlo, monospace;
 }

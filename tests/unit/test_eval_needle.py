@@ -1,4 +1,4 @@
-"""Phase 4 eval harness — planted-needle scoring against the seed fixture."""
+"""Eval harness — planted-needle scoring against the seed fixture."""
 
 from __future__ import annotations
 
@@ -249,7 +249,7 @@ def test_supporting_fact_precision_is_grounded_over_surfaced_not_gold() -> None:
 
 
 def test_halberd_fixture_carries_per_edge_supporting_facts() -> None:
-    # The canonical single-store needle now scores per-edge F1: a grounded workup
+    # The canonical single-store needle scores per-edge F1: a grounded workup
     # that surfaces and traverses every bridge edge scores F1 = 1.0.
     note = (
         "Halberd is a member of the Signals-Cell, which is co-located at "

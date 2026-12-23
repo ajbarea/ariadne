@@ -1,12 +1,13 @@
 """Planted-needle scoring against a known ground-truth fixture.
 
-The seed graph plants one non-obvious multi-hop bridge (Halberd's Signals-Cell
-shares Compound-Alpha with Logistics-Cell). That known answer lets us score a
+A fixture plants a known non-obvious link: a multi-hop graph bridge (Halberd's
+Signals-Cell shares Compound-Alpha with Logistics-Cell), or a tie only the relational
+store holds (Halberd and Wren share a cover employer). That known answer lets us score a
 workup against the brief's four success criteria without a human in the loop:
 
 - **recall** — did the note *surface* the needle? (answer markers present)
 - **trajectory** — did the provenance *actually traverse* it, or guess? (the
-  required relationships appear in the ledger's queries)
+  required relationships appear in the ledger's queries or in the data they returned)
 - **grounded** — surfaced AND traversed: a note that names the bridge with no
   ledger query walking it is a guess and must fail this gate.
 - **pivot_burden** — queries run per true hop (an efficiency proxy for the
@@ -14,8 +15,8 @@ workup against the brief's four success criteria without a human in the loop:
 
 # research(2026-06): planted-needle / supporting-fact eval (MuSiQue, HotpotQA
 # supporting-fact F1) + trajectory grading (AgenticRAGTracer). Pure over the
-# note text + ledger; supporting-fact F1 over individual edges is a later
-# refinement. See docs/research/analytic-rigor-eval.md.
+# note text + ledger; a fixture that lists `supporting_facts` also gets per-edge
+# F1. See docs/research/analytic-rigor-eval.md.
 """
 
 from __future__ import annotations

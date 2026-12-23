@@ -44,6 +44,8 @@ jobs:
         run: uv sync --locked --group dev
       - name: Lint (ruff format --check + ruff check + ty)
         run: make lint
+      - name: Workflow lint (actionlint)
+        run: make actionlint
       - name: Minimize uv cache
         if: always()
         run: uv cache prune --ci

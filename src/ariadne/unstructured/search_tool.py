@@ -1,4 +1,4 @@
-"""In-process hybrid-search tool for the live agent loop (ADR-0007 / B3.2).
+"""In-process hybrid-search tool for the live agent loop (ADR-0007).
 
 Exposes ``mcp__ariadne__hybrid_search`` so the agent can semantically + lexically
 search email-body Documents (RRF-fused) and cite the results like any other
@@ -20,7 +20,7 @@ _SNIPPET = 1000
 
 
 def search_documents(conn, query: str, embedder, *, limit: int = 5) -> list[dict]:
-    """RRF-fused ids (B3.1) joined back to their text, preserving rank order."""
+    """RRF-fused ids joined back to their text, preserving rank order."""
     ids = hybrid_search(conn, query, embedder, limit=limit)
     if not ids:
         return []

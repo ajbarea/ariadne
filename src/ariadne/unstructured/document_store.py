@@ -1,9 +1,9 @@
-"""Postgres document store — the full-text (lexical) retrieval leg.
+"""Postgres document store — full-text, vector, and fused hybrid retrieval.
 
 A generated ``tsvector`` column + GIN index gives dependency-free full-text
 search via ``websearch_to_tsquery``; the agent queries it through the existing
-``postgres-mcp`` ``execute_sql`` tool. The semantic (pgvector) leg is a later
-sub-phase. See ADR-0007.
+``postgres-mcp`` ``execute_sql`` tool. A pgvector column + HNSW index adds the semantic
+leg, and ``hybrid_search`` fuses the two with Reciprocal Rank Fusion. See ADR-0007.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def upsert_attributes(conn, records: Iterable[Canonical]) -> int:  # type: ignor
 
 
 # ---------------------------------------------------------------------------
-# Vector (pgvector) leg — B3.1
+# Vector (pgvector) leg
 # ---------------------------------------------------------------------------
 
 
@@ -148,7 +148,7 @@ def store_embeddings(conn, id_to_vec: dict[str, list[float]]) -> int:  # type: i
 
 
 # ---------------------------------------------------------------------------
-# Hybrid RRF search — B3.1 Task 3
+# Hybrid RRF search
 # ---------------------------------------------------------------------------
 
 

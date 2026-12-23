@@ -1,6 +1,7 @@
-"""Provenance ledger — records every graph tool call and assigns a citation id.
+"""Provenance ledger — records every evidence-store tool call and assigns a citation id.
 
-Each ``mcp__neo4j__*`` call the agent makes is recorded here as ``gN`` (g1, g2, …).
+Each graph, relational, or hybrid-search call the agent makes is recorded here as
+``gN`` (g1, g2, …), one sequence across all stores.
 The agent cites facts as ``[cite:gN]``; the citation validator checks coverage.
 """
 
@@ -13,7 +14,7 @@ from typing import Any
 
 
 class ProvenanceLedger:
-    """An append-only, in-memory ledger of graph tool calls for one workup run."""
+    """An append-only, in-memory ledger of evidence-store tool calls for one workup run."""
 
     def __init__(self, excerpt_chars: int = 2000) -> None:
         self._entries: list[dict[str, Any]] = []

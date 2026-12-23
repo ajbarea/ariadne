@@ -27,8 +27,8 @@ sources, without replacing the infrastructure underneath.
 The research question: what tools, skills, and hooks does a harness need to
 support a rigorous end-to-end analytic workflow over entities in an
 organizational hierarchy? Ariadne prototypes the minimum viable set: database
-connectors, modality processors (image and video analyzers, text extractors), and
-hierarchical reasoning hooks.
+connectors, modality processors (text and speech transcripts today; image and video
+analyzers are still to build), and hierarchical reasoning hooks.
 
 ## The deliverable
 
@@ -53,7 +53,7 @@ and a demonstration layer for the wider portfolio.
 
 ## Where to next
 
-- [Get Started](getting-started.md): set up the toolchain and run the scaffold.
+- [Get Started](getting-started.md): set up the toolchain and run a workup.
 - [Best-Practice Architecture](research/best-practice-architecture.md): the
   research grounding the design.
 - [Roadmap](roadmap.md): the phased build order.

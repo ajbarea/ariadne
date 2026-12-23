@@ -1,4 +1,5 @@
 [project]
+# `ariadne` and `ariadne-mcp` were both taken on PyPI.
 name = "ariadne-sensemaking"
 version = "0.1.2"
 description = "Sensemaking harness for nonatomic entities: an agentic analytic interface over heterogeneous, multimodal data"
@@ -107,15 +108,18 @@ Changelog = "https://github.com/ajbarea/ariadne/releases"
 # The docs workflow installs only this group, so the site builds with the
 # zensical version pinned in uv.lock.
 docs = ["zensical>=0.0.71"]
+# The zizmor workflow installs only this group, so the scan runs the version in uv.lock.
+workflows = ["actionlint-py==1.7.12.*", "zizmor>=1.33.1"]
 dev = [
-    "pytest>=9.0.3",
+    "pytest>=9.2.0",
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
     "pytest-xdist>=3.6",
     "hypothesis>=6.140",
-    "ruff>=0.16.8",
+    "ruff>=0.17.7",
     "ty>=1.5,<1.6",
     {include-group = "docs"},
+    {include-group = "workflows"},
     "testcontainers[neo4j,postgres]>=4.14.2",
     "psycopg[binary]>=3.3.4",
     # research(2026-06): SDK + OTLP exporter in dev so `ty` resolves the
@@ -212,6 +216,7 @@ exclude_also = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
 log_level = "INFO"
 log_cli = true
@@ -220,7 +225,8 @@ filterwarnings = [
     # pysbd 0.3.4 (2021) uses non-raw regex strings -> SyntaxWarning on py3.12;
     # the segmenter is correct, so silence its import-time noise (ADR-0022).
     # Matched by message (compile-time SyntaxWarnings aren't attributed to pysbd).
-    "ignore:invalid escape sequence:SyntaxWarning",
+    # The leading .* covers Python 3.14, whose message starts with the sequence itself.
+    "ignore:.*invalid escape sequence:SyntaxWarning",
 ]
 markers = [
     "integration: requires real external boundaries (containers/network/live MCP servers)",

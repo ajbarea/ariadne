@@ -1,8 +1,8 @@
 """Enron email corpus (`corbt/enron-emails`) as a dataset adapter.
 
-Deterministic header→graph + body→document mapping — no LLM (spec D3).
-``map_messages`` is a pure transform (fabricated rows in tests); the adapter
-class streams the real corpus in Task 2.
+Deterministic header→graph + body→document mapping — no LLM.
+``map_messages`` is a pure transform (fabricated rows in tests); ``EnronAdapter``
+streams the real corpus.
 """
 
 from __future__ import annotations

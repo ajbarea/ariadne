@@ -1,11 +1,11 @@
 """The PostToolUse provenance hook.
 
-Fires after every tool call. For evidence-store calls (``mcp__neo4j__*`` graph or
-``mcp__postgres__*`` relational) it records the call in the ledger and returns an
+Runs after a tool call. For evidence-store calls (``mcp__neo4j__*`` graph,
+``mcp__postgres__*`` relational, ``mcp__ariadne__*`` hybrid search) it records the call in the ledger and returns an
 ``additionalContext`` string telling the agent the ``[cite:gN]`` id to attach to
 facts derived from that result. The ``g`` id is source-agnostic ("grounding");
 the ledger keeps the tool name, so the source stays recoverable. The matcher is
-transport-agnostic — this works against the external stdio MCP servers.
+transport-agnostic — it covers external stdio MCP servers and the in-process one alike.
 """
 
 from __future__ import annotations

@@ -1,10 +1,11 @@
 """Ariadne as an MCP server — usable from any MCP client (ADR-0009).
 
-Exposes the whole harness as a single ``workup`` tool: a host agent (Claude
-Code, Copilot, Gemini CLI, Cursor, ...) calls it and Ariadne runs its own
-gather->act->verify->synthesize loop internally, returning the cited analytic note.
-A ``hybrid_search`` tool is offered for composition. Run as ``ariadne-mcp``
-(stdio) or ``python -m ariadne.mcp_server``.
+A host agent (Claude Code, Copilot, Gemini CLI, Cursor, ...) calls ``workup`` and
+Ariadne runs its own gather->act->verify->synthesize loop internally, returning the
+cited analytic note. ``list_datasets`` and ``list_profiles`` name the valid arguments,
+``connect_dataset`` activates a ratified user store (ADR-0028), and ``hybrid_search``
+is offered for composition. Run as ``ariadne-sensemaking`` (stdio; ``ariadne-mcp`` is
+an alias) or ``python -m ariadne.mcp_server``.
 
 Config caveat: the tool is portable, the data is not -- point the server at your
 stores (NEO4J_*/DATABASE_URI) + ANTHROPIC_API_KEY per install.
@@ -109,8 +110,8 @@ def list_datasets_info(env: dict[str, str]) -> dict[str, dict[str, str]]:
     Imports the built-in adapters for their registration side-effect (the MCP server is a
     separate entry point from the CLI, so they aren't otherwise loaded), then discovers any
     ratified user mappings under ``$ARIADNE_MAPPINGS`` (ADR-0025). Each name is a valid
-    ``dataset`` argument to ``workup``. The enumeration seam dynamic per-dataset tool
-    families (A3) will build on.
+    ``dataset`` argument to ``workup``. ``activate_dataset`` checks a name against this
+    list before it exposes a per-dataset tool.
     """
     import ariadne.datasets.enron  # side-effect: register the built-in adapters
     import ariadne.datasets.lahman
