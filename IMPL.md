@@ -10,9 +10,13 @@ Branch feat/shared-logger-654: the CLI and the MCP server log through techne's s
 (ajbarea/techne#654).
 
 - `src/ariadne/applog.py` is techne's copy: never edit it here, run techne's `sync_logger.py` instead.
-- `observability.setup_logging` sets it up for both; `cli._logged` writes one line per command.
-- `index` leaves by `os._exit`, so its run has a `command.ended` line and no `process.stop`.
-- Next: ty, unit tests and CI green, then review.
+- `observability.setup_logging` sets it up for both; `cli._logged` writes one line per command, and
+  `mcp_server._Server` one per tool call.
+- `log_secrets.HideSecrets` takes store logins and API keys out of each line: drivers repeat them in
+  their errors. It covers what the environment and the command line hold, in any variable.
+- `index` leaves by `os._exit`, and so does a command that loaded torch: no `process.stop`.
+- `__version__` now comes from the installed package (it said 0.1.0).
+- Next: second review, then merge.
 
 ## Done
 

@@ -13,6 +13,7 @@ stores (NEO4J_*/DATABASE_URI) + ANTHROPIC_API_KEY per install.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -22,9 +23,21 @@ from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
 
+from ariadne import applog
 from ariadne.runs import slug as entity_slug
 
-mcp = FastMCP(
+log = logging.getLogger(__name__)
+
+
+class _Server(FastMCP):
+    """FastMCP sends a tool's error to the client only; this leaves a line for each call."""
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        with applog.unit(log, "tool.ended", tool=name):
+            return await super().call_tool(name, arguments)
+
+
+mcp = _Server(
     "ariadne",
     instructions="Rigorous, citation-grounded entity sensemaking over heterogeneous "
     "stores. Use `workup` to produce a cited analytic note for a target entity.",

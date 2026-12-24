@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -10,12 +11,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from ariadne.log_secrets import HIDDEN, HideSecrets, secrets_in
+
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _run(tmp_path: Path, *program: str, **env: str) -> tuple[list[dict], str]:
-    """Start the program away from any local .env; return its log lines and its stderr."""
+def _run(tmp_path: Path, *program: str, code: int = 0, **env: str) -> tuple[list[dict], str]:
+    """Start the program away from any local .env; check its exit code, and return its log lines
+    and its stderr."""
     home = {"XDG_STATE_HOME": str(tmp_path / "state"), "ANTHROPIC_API_KEY": "", **env}
     done = subprocess.run(
         [sys.executable, *program],
@@ -25,12 +29,13 @@ def _run(tmp_path: Path, *program: str, **env: str) -> tuple[list[dict], str]:
         env={**os.environ, **home},
         check=False,
     )
+    assert done.returncode == code, done.stderr
     log = tmp_path / "state" / "ariadne" / "log" / "ariadne.log"
     return [json.loads(line) for line in log.read_text().splitlines()], done.stderr
 
 
 def test_a_command_logs_its_end_with_its_exit_code_and_time(tmp_path: Path) -> None:
-    lines, err = _run(tmp_path, "-m", "ariadne", "workup", "Alpha")
+    lines, err = _run(tmp_path, "-m", "ariadne", "workup", "Alpha", code=2)
     start, end, stop = lines
     assert (start["event"], stop["event"]) == ("process.start", "process.stop")
     assert end["event"] == "command.ended"
@@ -47,6 +52,7 @@ def test_a_command_that_raises_logs_what_and_where(tmp_path: Path) -> None:
         "def lost(*_a, **_k): raise ConnectionError('no store at bolt://localhost:1')\n"
         "cli._run_index = lost\n"
         "cli.main(['index', '--dataset', 'synthetic'])\n",
+        code=1,
     )
     _, end, failed = lines  # `index` leaves by os._exit, so there is no process.stop
     assert (end["command"], end["dataset"], end["outcome"]) == ("index", "synthetic", "failure")
@@ -55,19 +61,56 @@ def test_a_command_that_raises_logs_what_and_where(tmp_path: Path) -> None:
     assert "in lost" in failed["exception.stacktrace"]
 
 
-def test_a_password_in_the_graph_uri_never_reaches_the_log(tmp_path: Path) -> None:
-    uri = "bolt://neo4j:hunter2@localhost:1"
-    lines, err = _run(tmp_path, "-m", "ariadne", "index", "--dataset", "synthetic", NEO4J_URI=uri)
-    assert "hunter2" not in json.dumps(lines) + err
-    assert "Set NEO4J_USERNAME and NEO4J_PASSWORD" in err
+_INDEX = ("index", "--dataset", "synthetic")
+_MAP = ("map", "--name", "x", "--out", "x.yaml")
+
+
+@pytest.mark.parametrize(
+    ("command", "env"),
+    [
+        (_INDEX, {"NEO4J_URI": "bolt://tester:hunter2@localhost:1"}),
+        (_INDEX, {"NEO4J_URI": "bolt://localhost:1?user=tester&password=hunter2"}),
+        (_INDEX, {"NEO4J_URI": "bolt://tester:hunter2%40localhost:1"}),
+        (_INDEX, {"NEO4J_URI": "bolt://tester:hunter2"}),
+        (_MAP, {"ARIADNE_SOURCE_DSN": "tester:hunter2@localhost:1/db"}),
+        (_MAP, {"ARIADNE_SOURCE_DSN": "postgresql+psycopg://tester:hunter2@localhost:1/db"}),
+        (_MAP, {"ARIADNE_SOURCE_DSN": "postgresql://tester:hunter2%zz@localhost:1/db"}),
+        ((*_MAP, "--dsn", "tester:hunter2@localhost:1/db"), {}),
+        ((*_MAP, "--dsn-env", "postgresql://tester:hunter2@localhost:1/db"), {}),
+    ],
+)
+def test_a_password_in_an_address_is_not_logged(
+    tmp_path: Path, command: tuple[str, ...], env: dict[str, str]
+) -> None:
+    lines, _ = _run(tmp_path, "-m", "ariadne", *command, code=1, **env)
+    assert "hunter2" not in json.dumps(lines)
+    assert HIDDEN in json.dumps(lines)
+    failed = next(line for line in lines if "exception.stacktrace" in line)
+    assert failed["exception.type"] and failed["exception.message"]
+
+
+def test_index_leaves_with_the_code_the_command_chose(tmp_path: Path) -> None:
+    code = "import ariadne.cli as cli\ncli._run_index = lambda *_a, **_k: 2\ncli.main(['index', '--dataset', 'synthetic'])\n"
+    lines, _ = _run(tmp_path, "-c", code, code=2)
     assert lines[1]["exit_code"] == 2
+
+
+def test_a_failed_index_says_so_when_errors_are_not_logged(tmp_path: Path) -> None:
+    code = (
+        "import ariadne.cli as cli\n"
+        "def lost(*_a, **_k): raise ConnectionError('no store')\n"
+        "cli._run_index = lost\n"
+        "cli.main(['index', '--dataset', 'synthetic'])\n"
+    )
+    _, err = _run(tmp_path, "-c", code, code=1, ARIADNE_LOG_LEVEL="critical")
+    assert "ConnectionError: no store" in err
 
 
 @pytest.mark.parametrize(("level", "shown"), [("", False), ("info", True), ("loud", False)])
 def test_the_level_variable_also_sets_what_stderr_shows(
     tmp_path: Path, level: str, shown: bool
 ) -> None:
-    lines, err = _run(tmp_path, "-m", "ariadne", "workup", "Alpha", ARIADNE_LOG_LEVEL=level)
+    lines, err = _run(tmp_path, "-m", "ariadne", "workup", "Alpha", code=2, ARIADNE_LOG_LEVEL=level)
     assert ("command.ended" in err) is shown
     assert ("log.bad_level" in [line["event"] for line in lines]) is (level == "loud")
 
@@ -97,3 +140,61 @@ def test_the_mcp_server_logs_to_the_file_and_leaves_stderr_to_fastmcp(tmp_path: 
     )
     assert [line["message"] for line in lines] == ["started", "a store is down", "stopped"]
     assert err.count("a store is down") == 1
+
+
+def test_a_failed_tool_call_is_logged_and_fastmcp_still_shows_its_lines(tmp_path: Path) -> None:
+    lines, err = _run(
+        tmp_path,
+        "-c",
+        "import asyncio, contextlib, logging\n"
+        "import ariadne.mcp_server as server\n"
+        "def run():\n"
+        "    logging.getLogger('mcp.server').info('Processing request')\n"
+        "    with contextlib.suppress(Exception):\n"
+        "        asyncio.run(server.mcp.call_tool('hybrid_search', {'query': 'q'}))\n"
+        "server.mcp.run = run\n"
+        "server.main()\n",
+        DATABASE_URI="tester:hunter2@localhost:1/db",
+    )
+    [call] = [line for line in lines if line["event"] == "tool.ended"]
+    assert (call["level"], call["tool"], call["outcome"]) == ("ERROR", "hybrid_search", "failure")
+    assert HIDDEN in call["exception.message"] and "hunter2" not in json.dumps(lines)
+    assert "Processing request" in err
+    assert "Processing request" not in json.dumps(lines)
+
+
+def test_only_what_is_secret_is_hidden() -> None:
+    env = {
+        "NEO4J_URI": "bolt://@localhost:7687",
+        "DATABASE_URI": "postgresql://ariadne:ariadne@db.example:5432/intel",
+        "OTHER": "neo4j://localhost:7687",
+        "PLAIN": "https://host.example/path?page=2",
+        "NEO4J_PASSWORD": "password",
+        "V6": "bolt://[::1]:7687",
+        "SORT": "sort_key=name",
+        "HF_TOKEN": "hf_" + "x" * 20 + "\r",
+    }
+    hidden = secrets_in(env, ["workup", "jo@example.com", "--sql"])
+    assert "p@ssw0rd" in secrets_in({"DSN": "postgresql://me:p%40ssw0rd@h/db"}, [])
+    assert set(hidden) >= {env["DATABASE_URI"], env["HF_TOKEN"], env["HF_TOKEN"].strip()}
+    for text in (
+        "ariadne",
+        "localhost:7687",
+        "password",
+        env["OTHER"],
+        env["PLAIN"],
+        env["V6"],
+        "name",
+        "jo@example.com",
+    ):
+        assert text not in hidden
+
+
+def test_hiding_leaves_the_record_other_handlers_see(tmp_path: Path) -> None:
+    record = logging.LogRecord("a", 40, "", 0, "no %s", ("me:hunter2@h",), None)
+    record.fields = {"at": ["me:hunter2@h", 3]}
+    line = HideSecrets(secrets_in({"DSN": "me:hunter2@h"}, [])).filter(record)
+    assert isinstance(line, logging.LogRecord)
+    assert line.getMessage() == "no [hidden]"
+    assert line.__dict__["fields"] == {"at": ["[hidden]", 3]}
+    assert record.getMessage() == "no me:hunter2@h"

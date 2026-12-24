@@ -39,18 +39,6 @@ def host_port(uri: str) -> tuple[str | None, int]:
     return host, port or default
 
 
-def login_in_graph_uri(env: dict[str, str]) -> str | None:
-    """Why ``NEO4J_URI`` cannot be used as it is, or ``None``. Neo4j refuses a URI with a login in
-    it, and its error repeats the whole URI, password included, which would end up in the log.
-    """
-    if "@" not in env.get("NEO4J_URI", ""):
-        return None
-    return (
-        "NEO4J_URI holds a user name or password, which Neo4j refuses. "
-        "Set NEO4J_USERNAME and NEO4J_PASSWORD instead."
-    )
-
-
 def tcp_refused(host: str, port: int, timeout: float = 1.5) -> bool:
     """True iff a TCP connect to ``host:port`` is actively refused (the store isn't up).
 
@@ -89,7 +77,7 @@ def workup_preflight(
     Always checks Neo4j (the graph store every workup uses); checks Postgres only when the run
     will touch the relational/semantic legs (``--sql`` / ``--semantic``).
     """
-    msg = login_in_graph_uri(env) or store_unreachable(
+    msg = store_unreachable(
         env.get("NEO4J_URI", _NEO4J_DEFAULT),
         label="Neo4j (the graph store)",
         fix=(

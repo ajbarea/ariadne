@@ -9,8 +9,6 @@ stores, have their own conftest and are unaffected.
 
 from __future__ import annotations
 
-import os
-import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,11 +17,6 @@ from ariadne.egress import egress_guard
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-
-# The CLI logs to the user's log folder; the suite's lines, and those of the programs it starts,
-# go to a folder of their own.
-os.environ["XDG_STATE_HOME"] = tempfile.mkdtemp(prefix="ariadne-state-")
 
 
 @pytest.fixture(autouse=True)

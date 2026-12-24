@@ -17,6 +17,7 @@ import logging
 import os
 import sys
 import time
+import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -49,7 +50,7 @@ from ariadne.observability import (
     setup_telemetry,
     workup_span,
 )
-from ariadne.preflight import login_in_graph_uri, workup_preflight
+from ariadne.preflight import workup_preflight
 from ariadne.provenance.citations import citation_coverage, validate_citations
 from ariadne.provenance.governance import audit_read_only
 from ariadne.provenance.hook import make_provenance_hook
@@ -1020,9 +1021,6 @@ def _run_index(dataset: str, env: dict[str, str], semantic: bool = False) -> int
     from ariadne.datasets.base import get_adapter
     from ariadne.datasets.load import load_documents, load_graph
 
-    if refused := login_in_graph_uri(env):
-        print(refused, file=sys.stderr)
-        return 2
     records = list(get_adapter(dataset).load())
     with GraphDatabase.driver(
         env.get("NEO4J_URI", "bolt://localhost:7687"),
@@ -1346,6 +1344,8 @@ def main(argv: list[str] | None = None) -> int:
         rc = _logged(args)
     except BaseException:
         log.exception("index failed", extra={"event": "index.failed"})
+        if not log.isEnabledFor(logging.ERROR):
+            traceback.print_exc()  # the exit below would leave no word of it
         _hard_exit(1)
         raise  # unreachable in the real CLI; _hard_exit is a no-op only under test
     _hard_exit(rc)

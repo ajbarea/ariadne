@@ -9,4 +9,6 @@ Entry points: ``ariadne.cli`` (the ``ariadne`` command) and ``ariadne.mcp_server
 ``docs/research/``; the decisions are in ``docs/architecture/decisions/``.
 """
 
-__version__ = "0.1.0"
+from importlib.metadata import version
+
+__version__ = version("ariadne-sensemaking")
