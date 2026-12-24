@@ -197,12 +197,12 @@ def setup_logging(*, stderr: bool = True) -> None:
     applog.setup("ariadne", __version__, stderr=shown if stderr else False)
     logging.getLogger("ariadne").setLevel(root.level)
     if others:  # FastMCP's: it goes on showing what it did
-        root.setLevel(min(before, root.level))
+        root.setLevel(min(before, logging.WARNING))
     hide = HideSecrets(secrets_in(os.environ, sys.argv[1:]))
     for handler in root.handlers:
+        handler.addFilter(hide)
         if handler not in others:
             handler.addFilter(_Ours())
-            handler.addFilter(hide)
 
 
 def setup_telemetry() -> bool:

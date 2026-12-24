@@ -16,7 +16,7 @@ Branch feat/shared-logger-654: the CLI and the MCP server log through techne's s
   their errors. It covers what the environment and the command line hold, in any variable.
 - `index` leaves by `os._exit`, and so does a command that loaded torch: no `process.stop`.
 - `__version__` now comes from the installed package (it said 0.1.0).
-- Next: second review, then merge.
+- Reviewed twice; the last fix has tests and no third review. Next: merge.
 
 ## Done
 

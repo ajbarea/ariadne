@@ -10,8 +10,10 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from neo4j import GraphDatabase
+from psycopg.conninfo import conninfo_to_dict
 
-from ariadne.log_secrets import HIDDEN, HideSecrets, secrets_in
+from ariadne.log_secrets import HIDDEN, UNCHECKED, HideSecrets, secrets_in
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -76,7 +78,8 @@ _MAP = ("map", "--name", "x", "--out", "x.yaml")
         (_MAP, {"ARIADNE_SOURCE_DSN": "postgresql+psycopg://tester:hunter2@localhost:1/db"}),
         (_MAP, {"ARIADNE_SOURCE_DSN": "postgresql://tester:hunter2%zz@localhost:1/db"}),
         ((*_MAP, "--dsn", "tester:hunter2@localhost:1/db"), {}),
-        ((*_MAP, "--dsn-env", "postgresql://tester:hunter2@localhost:1/db"), {}),
+        (_MAP, {"ARIADNE_SOURCE_DSN": "postgresql://tester:er2@hunter2@localhost:1/db"}),
+        ((*_MAP, "--dsn", "tester:hunter2"), {}),
     ],
 )
 def test_a_password_in_an_address_is_not_logged(
@@ -156,11 +159,83 @@ def test_a_failed_tool_call_is_logged_and_fastmcp_still_shows_its_lines(tmp_path
         "server.main()\n",
         DATABASE_URI="tester:hunter2@localhost:1/db",
     )
+    [failed] = [line for line in lines if line["event"] == "tool.failed"]
+    assert failed["exception.type"] == "psycopg.ProgrammingError"
+    assert "in hybrid_search" in failed["exception.stacktrace"]
+    assert "hunter2" not in err
     [call] = [line for line in lines if line["event"] == "tool.ended"]
     assert (call["level"], call["tool"], call["outcome"]) == ("ERROR", "hybrid_search", "failure")
     assert HIDDEN in call["exception.message"] and "hunter2" not in json.dumps(lines)
     assert "Processing request" in err
     assert "Processing request" not in json.dumps(lines)
+
+
+def test_an_address_where_a_variable_name_goes_is_not_repeated(tmp_path: Path) -> None:
+    typed = "postgresql://tester:hunter2@localhost:1/db"
+    lines, err = _run(tmp_path, "-m", "ariadne", *_MAP, "--dsn-env", typed, code=1)
+    assert "must be the name of an environment variable" in json.dumps(lines)
+    assert "hunter2" not in json.dumps(lines) + err
+
+
+_SHAPES = [
+    "postgresql://tester:{}@localhost:1/db",
+    "postgresql+psycopg://tester:{}@localhost:1/db",
+    "tester:{}@localhost:1/db",
+    "tester/{}@localhost:1/db",
+    "tester@{}@localhost:1/db",
+    "{}@localhost:1/db",
+    "postgresql://tester@{}@localhost:1/db",
+    "tester:{}",
+    "host=localhost port=1 user=tester password={}",
+    "host=localhost port=1 user=tester password:{}",
+    "neo4j://tester:{}@localhost:1",
+    "bolt://localhost:1?user=tester&password={}",
+    "bolt://localhost:1?user=tester&pass={}",
+    "bolt://tester:{}",
+    "bolt:/tester:{}@localhost:1",
+]
+
+
+@pytest.mark.parametrize("shape", _SHAPES)
+def test_no_part_of_a_password_is_left_wherever_a_driver_cuts_the_address(shape: str) -> None:
+    """Each address goes through both real parsers, with every character one may stop at."""
+    for cut in ("", *"@:/?#%&=! ", "%40", "%zz"):
+        first, last = "hunter2", "q7w8e9"
+        password = f"{first}{cut}{last}" if cut else first
+        address = shape.format(password)
+        hide = HideSecrets(secrets_in({"DATABASE_URI": address}, []))
+        for parse in (conninfo_to_dict, lambda a: GraphDatabase.driver(a, auth=("a", "b")).close()):
+            try:
+                parse(address)
+            except Exception as error:
+                record = logging.LogRecord("a", 40, "", 0, "x", None, (type(error), error, None))
+                line = hide.filter(record)
+                assert isinstance(line, logging.LogRecord)
+                said = (
+                    json.dumps(line.__dict__["fields"]) + str(line.exc_text)
+                    if ("fields" in line.__dict__)
+                    else str(error)
+                )
+                assert first not in said, (address, said)
+                assert not cut or last not in said, (address, said)
+
+
+def test_a_password_of_digits_is_not_taken_for_a_port() -> None:
+    assert "12345678" in secrets_in({"NEO4J_URI": "bolt://tester:12345678"}, [])
+
+
+@pytest.mark.parametrize(
+    ("message", "args", "fields"),
+    [("%(a)s", ({"b": 1},), {}), ("%d", ("x",), {}), ("x", None, {"loop": []})],
+)
+def test_a_line_that_cannot_be_read_is_kept_without_its_text(message, args, fields) -> None:
+    if "loop" in fields:
+        fields["loop"].append(fields["loop"])
+    record = logging.LogRecord("a", 40, "", 0, message, args, None)
+    record.fields = fields
+    line = HideSecrets(["hunter2"]).filter(record)
+    assert isinstance(line, logging.LogRecord)
+    assert line.getMessage() == UNCHECKED
 
 
 def test_only_what_is_secret_is_hidden() -> None:
@@ -172,6 +247,9 @@ def test_only_what_is_secret_is_hidden() -> None:
         "NEO4J_PASSWORD": "password",
         "V6": "bolt://[::1]:7687",
         "SORT": "sort_key=name",
+        "PATH": "/home/jo/opt/python@3.14/bin:/usr/bin",
+        "MAIL": "jo@example.com",
+        "PAGE_URL": "https://host.example/users/@jo/notes",
         "HF_TOKEN": "hf_" + "x" * 20 + "\r",
     }
     hidden = secrets_in(env, ["workup", "jo@example.com", "--sql"])
@@ -186,6 +264,10 @@ def test_only_what_is_secret_is_hidden() -> None:
         env["V6"],
         "name",
         "jo@example.com",
+        "home",
+        "python",
+        "users",
+        "notes",
     ):
         assert text not in hidden
 

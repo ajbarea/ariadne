@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 from ariadne import applog
 from ariadne.runs import slug as entity_slug
@@ -29,12 +30,19 @@ from ariadne.runs import slug as entity_slug
 log = logging.getLogger(__name__)
 
 
+_FAILED = {"event": "tool.failed"}
+
+
 class _Server(FastMCP):
     """FastMCP sends a tool's error to the client only; this leaves a line for each call."""
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         with applog.unit(log, "tool.ended", tool=name):
-            return await super().call_tool(name, arguments)
+            try:
+                return await super().call_tool(name, arguments)
+            except ToolError as error:  # it names the tool; its cause says what broke, and where
+                log.error("%s failed", name, exc_info=error.__cause__ or error, extra=_FAILED)
+                raise
 
 
 mcp = _Server(
