@@ -238,6 +238,19 @@ def test_a_line_that_cannot_be_read_is_kept_without_its_text(message, args, fiel
     assert line.getMessage() == UNCHECKED
 
 
+@pytest.mark.parametrize("name", ["NEO4J_PASSWORD", "PGPASSWD", "client_secret"])
+@pytest.mark.parametrize("value", ["hunter2ab", "/hunter2x", " hunter2ab\r"])
+def test_a_short_password_in_its_own_variable_is_hidden(name: str, value: str) -> None:
+    record = logging.LogRecord("a", 40, "", 0, f"x {value.strip()} y", None, None)
+    line = HideSecrets(secrets_in({name: value}, [])).filter(record)
+    assert isinstance(line, logging.LogRecord) and line.getMessage() == "x [hidden] y"
+
+
+@pytest.mark.parametrize("value", ["neo4j", "ariadne\r", "", " ", "ab", "password"])
+def test_a_demo_password_leaves_ordinary_lines_alone(value: str) -> None:
+    assert secrets_in({"NEO4J_PASSWORD": value, "SORT_KEY": "name"}, []) == []
+
+
 def test_only_what_is_secret_is_hidden() -> None:
     env = {
         "NEO4J_URI": "bolt://@localhost:7687",

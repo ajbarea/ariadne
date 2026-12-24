@@ -19,14 +19,15 @@ if TYPE_CHECKING:
 
 HIDDEN = "[hidden]"
 UNCHECKED = "[a line that could not be checked for secrets; its text is left out]"
-_KEY_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$", re.IGNORECASE)
+_PASSWORD_NAME = re.compile(r"(SECRET|PASSWORD|PASSWD)$", re.IGNORECASE)
+_KEY_NAME = re.compile(r"(KEY|TOKEN)$", re.IGNORECASE)
 _ADDRESS_NAME = re.compile(r"(DSN|URI|URL)$", re.IGNORECASE)
 # password=VALUE, to the next name= or the end: an unquoted value may hold a space by mistake.
 _PAIR = re.compile(r"(?i)(?:password|passwd|pwd|pass)\s*[=:]\s*(.+?)(?=[\s&]+\w+=|$)")
 _BARE = re.compile(r"[^\s/@]+:[^\s/]+@[^\s/@]+(/\S*)?")  # user:password@host, with no scheme
 _CUTS = re.compile(r"[@:/?#&=\s]+")  # where a parser may stop inside a login
 _MIN = 3  # a shorter piece is in ordinary words
-_MIN_KEY = 16  # a variable's whole value: a demo password is a plain word
+_MIN_KEY = 16  # a shorter *_KEY or *_TOKEN is often a plain word: SORT_KEY=name
 _PLAIN = {"ariadne", "neo4j", "postgres", "password"}  # demo passwords, and words of every line
 
 
@@ -59,8 +60,10 @@ def secrets_in(env: Mapping[str, str], argv: Iterable[str]) -> list[str]:
     """Every text to hide, the longest first, so that an address goes before its password."""
     found: set[str] = set()
     for name, value in env.items():
-        if _KEY_NAME.search(name) and len(value.strip()) >= _MIN_KEY and value[:1] not in "/~":
-            found |= {value, value.strip()}
+        bare = value.strip()
+        key = _KEY_NAME.search(name) and len(bare) >= _MIN_KEY and value[:1] not in "/~"
+        if key or (_PASSWORD_NAME.search(name) and bare not in _PLAIN):
+            found |= {value, bare}
         address = _ADDRESS_NAME.search(name) is not None
         if address or "://" in value or "@" in value or "=" in value:
             found |= _pieces(value, address) | _pieces(unquote(value), address)
