@@ -204,7 +204,8 @@ python-version = "3.12"
 
 [tool.coverage.run]
 source = ["src/ariadne"]
-omit = ["tests/*"]
+# applog.py is techne's shared logger, copied by its sync script and tested there.
+omit = ["tests/*", "src/ariadne/applog.py"]
 
 [tool.coverage.report]
 exclude_also = [

@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING
 
 from opentelemetry import metrics, trace
 
+from ariadne import __version__, applog
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -170,6 +172,22 @@ def record_reconciliation_metrics(report: ReconciliationReport, *, fixture: str)
         ("conflict", report.conflict, None),
     ]
     _emit_score_dimensions(dims, fixture=fixture)
+
+
+def setup_logging(*, stderr: bool = True) -> None:
+    """Log this process through techne's shared logger (``applog.py``).
+
+    Diagnostics go to stderr as plain lines from WARNING up, and from INFO up as JSON to
+    ``ariadne.log`` in the user's log folder. ``ARIADNE_LOG_LEVEL`` sets the level of both.
+    """
+    asked = os.environ.get("ARIADNE_LOG_LEVEL", "").strip().upper()
+    shown = asked if asked in logging.getLevelNamesMapping() else "WARNING"
+    applog.setup("ariadne", __version__, stderr=shown if stderr else False)
+    # The level is for this package. A library speaks up only to warn: an HTTP client's INFO
+    # lines hold whole request URLs.
+    root = logging.getLogger()
+    logging.getLogger("ariadne").setLevel(root.level)
+    root.setLevel(max(root.level, logging.WARNING))
 
 
 def setup_telemetry() -> bool:

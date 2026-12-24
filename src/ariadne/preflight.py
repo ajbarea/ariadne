@@ -28,11 +28,27 @@ def host_port(uri: str) -> tuple[str | None, int]:
     Falls back to the scheme's default port (7687 for bolt/neo4j, else 5432). Returns
     ``(None, 0)`` when no host can be parsed (so the caller does not block on a junk URI).
     """
-    parsed = urlparse(uri)
-    if not parsed.hostname:
+    try:
+        parsed = urlparse(uri)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:  # its text repeats part of the URI, which may be the password
+        return None, 0
+    if not host:
         return None, 0
     default = 7687 if parsed.scheme.startswith(("bolt", "neo4j")) else 5432
-    return parsed.hostname, parsed.port or default
+    return host, port or default
+
+
+def login_in_graph_uri(env: dict[str, str]) -> str | None:
+    """Why ``NEO4J_URI`` cannot be used as it is, or ``None``. Neo4j refuses a URI with a login in
+    it, and its error repeats the whole URI, password included, which would end up in the log.
+    """
+    if "@" not in env.get("NEO4J_URI", ""):
+        return None
+    return (
+        "NEO4J_URI holds a user name or password, which Neo4j refuses. "
+        "Set NEO4J_USERNAME and NEO4J_PASSWORD instead."
+    )
 
 
 def tcp_refused(host: str, port: int, timeout: float = 1.5) -> bool:
@@ -73,7 +89,7 @@ def workup_preflight(
     Always checks Neo4j (the graph store every workup uses); checks Postgres only when the run
     will touch the relational/semantic legs (``--sql`` / ``--semantic``).
     """
-    msg = store_unreachable(
+    msg = login_in_graph_uri(env) or store_unreachable(
         env.get("NEO4J_URI", _NEO4J_DEFAULT),
         label="Neo4j (the graph store)",
         fix=(

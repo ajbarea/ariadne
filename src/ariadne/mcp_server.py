@@ -212,8 +212,9 @@ async def hybrid_search(query: str, limit: int = 5) -> dict[str, Any]:
 
 def main() -> None:
     """Entry point -- runs the stdio MCP server."""
-    from ariadne.observability import setup_telemetry
+    from ariadne.observability import setup_logging, setup_telemetry
 
+    setup_logging(stderr=False)  # FastMCP already shows its own lines there
     setup_telemetry()
     mcp.run()
 

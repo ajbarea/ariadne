@@ -6,7 +6,13 @@ and git history.
 
 ## Now
 
-Nothing is in flight.
+Branch feat/shared-logger-654: the CLI and the MCP server log through techne's shared logger
+(ajbarea/techne#654).
+
+- `src/ariadne/applog.py` is techne's copy: never edit it here, run techne's `sync_logger.py` instead.
+- `observability.setup_logging` sets it up for both; `cli._logged` writes one line per command.
+- `index` leaves by `os._exit`, so its run has a `command.ended` line and no `process.stop`.
+- Next: ty, unit tests and CI green, then review.
 
 ## Done
 
