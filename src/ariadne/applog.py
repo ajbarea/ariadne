@@ -37,7 +37,10 @@ limits are in log_schema.json; log_samples.jsonl holds what a writer in any lang
   [, then a quote, another bracket, a number, null, true or false. In it a name counts as a key, as
   the first of a list, before =, or before : where a string or a line starts; prose such as "bad
   token: expired" stays. Other strings, message text, exception text and command lines are not
-  searched.
+  searched for names.
+- A token whose form its vendor publishes is masked wherever it stands in a line, on stderr too:
+  sk-ant-, gh?_, github_pat_, AKIA and ASIA, xox?-, xapp-, xwfp-. A token cut short with its
+  text is as well.
 - A field that breaks the schema's type for its name (outcome="allow") is written as field.outcome.
 - The exit code is not logged, since Python does not tell it to an exit handler. A program that ends
   with sys.exit("why") logs the reason itself.
@@ -83,6 +86,41 @@ MASK = "[masked]"
 LOCK_WAIT = 5.0  # seconds a write waits for the lock where every write takes it
 
 # --- values ----------------------------------------------------------------------------------
+
+# Published token forms. A name such as daily_highs_and_lows is none: GitHub's have 16 letters and
+# digits in a row, or since 2026 an app's id and a JWT.
+# research(2026-12): docs.github.com about-authentication-to-github (prefixes, ghs_APPID_JWT, no
+# fixed length), docs.slack.dev/authentication/tokens, AWS IAM reference_identifiers (AKIA, ASIA),
+# platform.claude.com admin-api-keys (sk-ant-admin01-).
+_TOKEN = re.compile(
+    r"sk-ant-[A-Za-z0-9_-]{16,}"
+    r"|(?:gh[pousr]|github_pat)_(?:[A-Za-z0-9]{16,}|[A-Za-z0-9]+_eyJ)[A-Za-z0-9_.-]*"
+    r"|x(?:ox[a-z]|app|wfp)[.-][A-Za-z0-9_.%-]{16,}"
+    r"|A[KS]IA[0-9A-Z]{16}"
+)
+_TOKEN_START = re.compile(r"sk-ant-|gh[pousr]_|github_pat_|x(?:ox[a-z]|app|wfp)[.-]|A[KS]IA")
+_IN_TOKEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.%-"
+_HINTS = (
+    "sk-ant-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "xox", "xapp", "xwfp", "AKIA",
+    "ASIA",
+)  # fmt: skip
+
+
+def _no_tokens(text: str) -> str:
+    for hint in _HINTS:  # finding none costs far less than the pattern does
+        if hint in text:
+            return _TOKEN.sub(MASK, text)
+    return text
+
+
+def _head(text: str, limit: int) -> str:
+    """The first limit characters. A token the cut goes through may be too short to be known by
+    its form, so its start alone counts here."""
+    text = text[:limit]
+    whole = len(text.rstrip(_IN_TOKEN))
+    begun = _TOKEN_START.search(text, whole)
+    return text[: begun.start()] + MASK if begun else text
+
 
 _SECRET = {
     "password", "passwd", "passphrase", "passcode", "pwd", "secret", "token", "apikey",
@@ -132,7 +170,7 @@ def secret_name(name: str) -> str:
 
 def _cut(text: str, limit: int = MAX_TEXT) -> str:
     if len(text) > limit:
-        text = f"{text[:limit]}[cut, {limit} of {len(text)} characters]"
+        text = f"{_head(text, limit)}[cut, {limit} of {len(text)} characters]"
     if not text.isascii():
         # Half a surrogate pair (an undecodable file name) is no valid text to a JSON reader.
         text = text.encode("utf-8", "backslashreplace").decode("utf-8")
@@ -249,7 +287,8 @@ def _searched(text: str, whole: str = "", body: bool = False) -> str:
     the size of the value, when text is only its start."""
     if len(text) > MAX_TEXT:
         whole = whole or f"{len(text)} characters"
-    head = _cut(_scrubbed(text[:MAX_TEXT], body), 2 * MAX_TEXT)
+    head = _head(text, MAX_TEXT) if whole else text
+    head = _cut(_scrubbed(head, body), 2 * MAX_TEXT)
     return f"{head}[cut, {MAX_TEXT} of {whole}]" if whole else head
 
 
@@ -347,7 +386,9 @@ def _clean(value: object, depth: int = 0) -> object:
         whole = f"{len(value)} bytes" if len(value) > MAX_TEXT else ""
         if _JSON_TEXT.match(shown):
             return _searched(shown, whole, body=True)
-        return f"{_cut(shown[:MAX_TEXT])}[cut, {MAX_TEXT} of {whole}]" if whole else _cut(shown)
+        if not whole:
+            return _cut(shown)
+        return f"{_cut(_head(shown, MAX_TEXT), 2 * MAX_TEXT)}[cut, {MAX_TEXT} of {whole}]"
     pairs = _pairs(value)
     if pairs is not None:
         if depth >= MAX_DEPTH:
@@ -467,7 +508,7 @@ def _entry(record: logging.LogRecord, log: Log) -> dict:
             line[key] = _text(fields.pop(key))
     failure = _exception(record)
     for key, value in fields.items():
-        shown = _text(key)
+        shown = _no_tokens(_text(key))  # here, so that two such names do not become one
         if shown in _CORE or shown in _HEX or shown == "run_id" or shown in failure:
             shown = f"field.{shown}"
         value = _named(key, value, 0)
@@ -496,6 +537,7 @@ def _exception(record: logging.LogRecord) -> dict:
         except Exception as e:
             stack = f"[the traceback could not be read: {type(e).__name__}]"
     if stack:
+        stack = _no_tokens(stack)  # before the cut: the end of a token has no prefix to know it by
         if len(stack) > MAX_STACK:
             stack = _tail(stack, MAX_STACK)
         found["exception.stacktrace"] = _cut(stack, MAX_STACK + 100)
@@ -507,7 +549,8 @@ def _exception(record: logging.LogRecord) -> dict:
 def _dump(line: dict) -> bytes:
     # ASCII only: a reader that splits on U+2028 or U+0085, as str.splitlines does, still gets
     # one line.
-    return json.dumps(line, separators=(",", ":"), allow_nan=False).encode("ascii") + b"\n"
+    text = json.dumps(line, separators=(",", ":"), allow_nan=False)
+    return _no_tokens(text).encode("ascii") + b"\n"
 
 
 def _json(line: dict) -> bytes:
@@ -520,7 +563,7 @@ def _json(line: dict) -> bytes:
             keep = {k: _cut(v, 1000) if isinstance(v, str) else v for k, v in keep.items()}
             stack = line.get("exception.stacktrace")
             if stack:
-                keep["exception.stacktrace"] = _tail(stack, 1000)
+                keep["exception.stacktrace"] = _tail(_no_tokens(stack), 1000)
             data = _dump({**keep, "log_error": f"{said}, and its texts cut to 1000 characters"})
     return data
 
@@ -560,6 +603,7 @@ def _plain(line: dict, record: logging.LogRecord) -> str:
 
 def _say(text: str) -> None:
     """Write to sys.stderr as it is now, so a redirect is followed. Raises when it cannot."""
+    text = _no_tokens(text)
     stream = sys.stderr
     if stream is None:
         return
@@ -883,7 +927,7 @@ class _Tally(logging.Handler):
         else:
             self.warnings += 1
         name = getattr(record, "event", None)
-        what = _text(record.msg if name is None else name)[:200]
+        what = _no_tokens(_text(record.msg if name is None else name))[:200]
         if what not in self.about and len(self.about) >= 1000:
             what = "[other]"
         self.about[what] = self.about.get(what, 0) + 1
