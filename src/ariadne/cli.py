@@ -35,6 +35,7 @@ import ariadne.datasets.enron  # side-effect: registers the enron adapter
 import ariadne.datasets.lahman
 import ariadne.datasets.synthetic
 import ariadne.datasets.worldspeech  # noqa: F401  (registers the worldspeech adapter)
+from ariadne import applog
 from ariadne.datasets.base import DATASETS
 from ariadne.datasets.mapping_source import discover_and_register
 from ariadne.evaluation.needle import FIXTURES, score_workup_dir, write_eval_json
@@ -45,6 +46,7 @@ from ariadne.observability import (
     record_eval_metrics,
     record_reconciliation_metrics,
     record_workup_metrics,
+    setup_logging,
     setup_telemetry,
     workup_span,
 )
@@ -75,6 +77,8 @@ if TYPE_CHECKING:
     from claude_agent_sdk.types import McpServerConfig
 
     from ariadne.provenance.governance import GovernanceReport
+
+log = logging.getLogger(__name__)
 
 _SYSTEM_PROMPT = (
     "You are Ariadne, a sensemaking harness for intelligence analysts. Use the "
@@ -1328,34 +1332,41 @@ def main(argv: list[str] | None = None) -> int:
     # clobbering already-exported vars. usecwd=True searches up from where the
     # user runs the command (not from this installed module's location).
     load_dotenv(find_dotenv(usecwd=True), override=False)
-    # Diagnostics as plain lines on stderr; results stay on stdout.
-    requested = os.environ.get("ARIADNE_LOG_LEVEL", "WARNING")
-    level = logging.getLevelNamesMapping().get(requested.upper())
-    logging.basicConfig(
-        level=logging.WARNING if level is None else level,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        stream=sys.stderr,
-    )
-    if level is None:
-        logging.getLogger("ariadne").warning(
-            "ARIADNE_LOG_LEVEL=%r is not a level name; using WARNING", requested
-        )
+    setup_logging()  # results stay on stdout
     setup_telemetry()
     discover_and_register(dict(os.environ))  # ADR-0025: register ARIADNE_MAPPINGS user datasets
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.command != "index":
+        return _logged(args)
+    # Hard-exit on *either* path (clean load, or a stall TimeoutError from the guard)
+    # so a wedged HF streaming thread can never hang interpreter shutdown. See _hard_exit.
+    try:
+        rc = _logged(args)
+    except BaseException:
+        log.exception("index failed", extra={"event": "index.failed"})
+        if not log.isEnabledFor(logging.ERROR):
+            traceback.print_exc()  # the exit below would leave no word of it
+        _hard_exit(1)
+        raise  # unreachable in the real CLI; _hard_exit is a no-op only under test
+    _hard_exit(rc)
+    return rc
+
+
+def _logged(args: argparse.Namespace) -> int:
+    """Run the command and log its end: the time it took, and what it raised or the exit code it
+    chose. ``outcome`` says whether it ran to its end, ``exit_code`` what it found.
+    """
+    asked = {k: getattr(args, k) for k in ("dataset", "profile", "workup_dir") if hasattr(args, k)}
+    with applog.unit(log, "command.ended", command=args.command, **asked) as facts:
+        facts["exit_code"] = code = _dispatch(args)
+    return code
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "eval":
         return _run_eval(args.workup_dir, args.fixture, reconcile=args.reconcile)
     if args.command == "index":
-        # Hard-exit on *either* path (clean load, or a stall TimeoutError from the guard)
-        # so a wedged HF streaming thread can never hang interpreter shutdown. See _hard_exit.
-        try:
-            rc = _run_index(args.dataset, dict(os.environ), semantic=args.semantic)
-        except BaseException:
-            traceback.print_exc()
-            _hard_exit(1)
-            raise  # unreachable in the real CLI; _hard_exit is a no-op only under test
-        _hard_exit(rc)
-        return rc
+        return _run_index(args.dataset, dict(os.environ), semantic=args.semantic)
     if args.command == "profiles":
         if args.validate:
             return _validate_profile(

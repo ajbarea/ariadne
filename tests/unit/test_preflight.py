@@ -20,6 +20,10 @@ def test_host_port_parses_bolt_and_postgres_with_defaults() -> None:
     assert host_port("postgresql://u:p@h/db") == ("h", 5432)  # default pg port
 
 
+def test_a_uri_that_does_not_parse_blocks_nothing_and_raises_nothing() -> None:
+    assert host_port("postgresql://u:hun/ter2@h:5432/db") == (None, 0)
+
+
 def test_store_unreachable_reports_when_refused() -> None:
     msg = store_unreachable(
         _NEO4J, label="Neo4j", fix="Start it with docker compose.", refused=lambda h, p: True

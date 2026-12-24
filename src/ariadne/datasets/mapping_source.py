@@ -24,6 +24,11 @@ if TYPE_CHECKING:
 
 
 def resolve_source_dsn(env: Mapping[str, str], dsn_env: str) -> str:
+    if not dsn_env.isidentifier():  # an address, typed where its variable's name goes
+        raise RuntimeError(
+            "dsn_env must be the name of an environment variable that holds the connection "
+            "string, not the string itself"
+        )
     dsn = env.get(dsn_env)
     if not dsn:
         raise RuntimeError(

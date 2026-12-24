@@ -13,10 +13,14 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from opentelemetry import metrics, trace
+
+from ariadne import __version__, applog
+from ariadne.log_secrets import HideSecrets, secrets_in
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -170,6 +174,35 @@ def record_reconciliation_metrics(report: ReconciliationReport, *, fixture: str)
         ("conflict", report.conflict, None),
     ]
     _emit_score_dimensions(dims, fixture=fixture)
+
+
+class _Ours(logging.Filter):
+    """This package's lines at its level; a library's only when it warns: an HTTP client's INFO
+    lines hold whole request URLs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.WARNING or record.name.partition(".")[0] == "ariadne"
+
+
+def setup_logging(*, stderr: bool = True) -> None:
+    """Log this process through techne's shared logger (``applog.py``).
+
+    Diagnostics go to stderr as plain lines from WARNING up, and from INFO up as JSON to
+    ``ariadne.log`` in the user's log folder. ``ARIADNE_LOG_LEVEL`` sets the level of both.
+    """
+    asked = os.environ.get("ARIADNE_LOG_LEVEL", "").strip().upper()
+    shown = asked if asked in logging.getLevelNamesMapping() else "WARNING"
+    root = logging.getLogger()
+    before, others = root.level, list(root.handlers)
+    applog.setup("ariadne", __version__, stderr=shown if stderr else False)
+    logging.getLogger("ariadne").setLevel(root.level)
+    if others:  # FastMCP's: it goes on showing what it did
+        root.setLevel(min(before, logging.WARNING))
+    hide = HideSecrets(secrets_in(os.environ, sys.argv[1:]))
+    for handler in root.handlers:
+        handler.addFilter(hide)
+        if handler not in others:
+            handler.addFilter(_Ours())
 
 
 def setup_telemetry() -> bool:

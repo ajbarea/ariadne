@@ -13,6 +13,7 @@ stores (NEO4J_*/DATABASE_URI) + ANTHROPIC_API_KEY per install.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -21,10 +22,30 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
+from ariadne import applog
 from ariadne.runs import slug as entity_slug
 
-mcp = FastMCP(
+log = logging.getLogger(__name__)
+
+
+_FAILED = {"event": "tool.failed"}
+
+
+class _Server(FastMCP):
+    """FastMCP sends a tool's error to the client only; this leaves a line for each call."""
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        with applog.unit(log, "tool.ended", tool=name):
+            try:
+                return await super().call_tool(name, arguments)
+            except ToolError as error:  # it names the tool; its cause says what broke, and where
+                log.error("%s failed", name, exc_info=error.__cause__ or error, extra=_FAILED)
+                raise
+
+
+mcp = _Server(
     "ariadne",
     instructions="Rigorous, citation-grounded entity sensemaking over heterogeneous "
     "stores. Use `workup` to produce a cited analytic note for a target entity.",
@@ -212,8 +233,9 @@ async def hybrid_search(query: str, limit: int = 5) -> dict[str, Any]:
 
 def main() -> None:
     """Entry point -- runs the stdio MCP server."""
-    from ariadne.observability import setup_telemetry
+    from ariadne.observability import setup_logging, setup_telemetry
 
+    setup_logging(stderr=False)  # FastMCP already shows its own lines there
     setup_telemetry()
     mcp.run()
 

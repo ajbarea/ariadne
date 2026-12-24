@@ -28,11 +28,15 @@ def host_port(uri: str) -> tuple[str | None, int]:
     Falls back to the scheme's default port (7687 for bolt/neo4j, else 5432). Returns
     ``(None, 0)`` when no host can be parsed (so the caller does not block on a junk URI).
     """
-    parsed = urlparse(uri)
-    if not parsed.hostname:
+    try:
+        parsed = urlparse(uri)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:  # its text repeats part of the URI, which may be the password
+        return None, 0
+    if not host:
         return None, 0
     default = 7687 if parsed.scheme.startswith(("bolt", "neo4j")) else 5432
-    return parsed.hostname, parsed.port or default
+    return host, port or default
 
 
 def tcp_refused(host: str, port: int, timeout: float = 1.5) -> bool:
