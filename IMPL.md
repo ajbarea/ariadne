@@ -6,6 +6,9 @@ and git history.
 
 ## Now
 
+Branch fix/small-1226: a test holds the run manifest's version to `pyproject.toml` (#101). Verify:
+`uv run pytest tests/unit/test_runs.py`. Next: a fresh review of the PR, then merge.
+
 Branch feat/shared-logger-654: the CLI and the MCP server log through techne's shared logger
 (ajbarea/techne#654).
 

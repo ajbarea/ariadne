@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -184,6 +185,24 @@ def test_build_workup_manifest_assembles_record():
     assert m.created_at.endswith("Z")
     assert m.cost_usd == 0.42
     assert m.usage == {"input_tokens": 100, "output_tokens": 50}
+
+
+def test_build_workup_manifest_records_the_package_version():
+    pyproject = Path(__file__).parents[2] / "pyproject.toml"
+    released = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    m = build_workup_manifest(
+        run_directory=Path("runs/synthetic/halberd/r"),
+        entity="Halberd",
+        dataset="synthetic",
+        model=None,
+        profile="default",
+        params={},
+        duration_s=1.0,
+        exit_code=0,
+        trace_hex="",
+        scores={"eval": None},
+    )
+    assert m.ariadne_version == released
 
 
 def test_build_workup_manifest_records_invoked_skills():
