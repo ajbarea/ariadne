@@ -1344,9 +1344,7 @@ async def run_workup(
             try:
                 report = validate_citations(note, ledger, verifier=verifier)
             except BaseException:
-                print(
-                    f"Citation check was interrupted; the note is in {out_dir}", file=sys.stderr
-                )
+                print(f"Citation check was interrupted; the note is in {out_dir}", file=sys.stderr)
                 raise
             if incomplete:
                 report = replace(report, ok=False, incomplete=True)

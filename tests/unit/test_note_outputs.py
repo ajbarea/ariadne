@@ -208,7 +208,9 @@ def test_write_outputs_keeps_existing_note_when_disk_is_full(tmp_path, monkeypat
 
     monkeypatch.setattr(Path, "open", failing_open)
     with pytest.raises(OSError, match="No space left on device"):
-        write_outputs(tmp_path, entity="Alpha", note="New note [cite:g1].", ledger=led, report=report)
+        write_outputs(
+            tmp_path, entity="Alpha", note="New note [cite:g1].", ledger=led, report=report
+        )
 
     assert note_path.read_text(encoding="utf-8") == draft
     assert [p.name for p in tmp_path.iterdir()] == ["note.md"]

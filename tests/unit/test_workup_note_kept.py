@@ -466,7 +466,13 @@ async def test_a_late_error_result_keeps_the_finished_note(tmp_path, monkeypatch
         (["First plain note.", ""], "First plain note."),
         (["First plain note.", "Second plain note."], "Second plain note."),
     ],
-    ids=["cited-then-bg", "cited-then-empty", "cited-then-cited", "plain-then-empty", "plain-then-plain"],
+    ids=[
+        "cited-then-bg",
+        "cited-then-empty",
+        "cited-then-cited",
+        "plain-then-empty",
+        "plain-then-plain",
+    ],
 )
 async def test_a_second_finished_result_does_not_overwrite_the_note(
     tmp_path, monkeypatch, results, expected
@@ -489,7 +495,18 @@ async def test_a_late_result_without_cost_or_usage_keeps_the_recorded_ones(
         result=_PART,
         total_cost_usd=0.42,
         usage={"input_tokens": 100},
-        model_usage={"claude-sonnet-4-6": {"input_tokens": 100}},
+        model_usage={
+            "claude-sonnet-4-6": {
+                "inputTokens": 100,
+                "outputTokens": 0,
+                "cacheReadInputTokens": 0,
+                "cacheCreationInputTokens": 0,
+                "webSearchRequests": 0,
+                "costUSD": 0.42,
+                "contextWindow": 200000,
+                "maxOutputTokens": 4096,
+            }
+        },
     )
     late_error = _result("API Error: 529 overloaded", is_error=True)
     await _run(tmp_path, monkeypatch, [first, late_error])
