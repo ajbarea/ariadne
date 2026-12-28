@@ -7,15 +7,20 @@ and git history.
 ## Now
 
 Branch fix/empty-notes: an empty note fails the citation check, a repair answer is used only while it
-is still the same note (including keeping unflagged line endings intact, disallowing underscore
-emphasis removal, and allowing deleting flagged lines ending in asterisk emphasis), a run that stops
-early or fails before checking citations keeps its text on disk (marked `incomplete` or `unchecked`
-until the final atomic write replaces it), a late error or empty/background result keeps the last
-cited or non-empty finished note along with its recorded cost and usage, `--no-repair` prints its
-folder on failure or interrupt, and the MCP `workup` tool names a failed check above the note (#109,
-ADR-0022). Verify: `make lint && make test-unit` (and `uv run pytest
+is still the same note (including keeping unflagged line endings intact, keeping unflagged sentences
+whole where they meet flagged ones on the same line, disallowing underscore emphasis removal, and
+allowing deleting flagged lines ending in asterisk emphasis), a run that stops early or fails before
+checking citations keeps its text on disk (marked `incomplete` or `unchecked` with `citations.json`
+ordered so any stopped save leaves `require_finished` refusing and `governance` failing, and
+`provenance.jsonl` written atomically), `governance` names a cut-off evidence row instead of
+crashing, failures on the first save or `draft.md` print the run folder, a late error or
+empty/background result keeps the last cited or non-empty finished note along with its recorded cost
+and usage (saving all non-empty finished results to `results.md` when more than one arrives),
+`--no-repair` prints its folder on failure or interrupt, and the MCP `workup` tool names a failed
+check above the note (#109, ADR-0022). Verify: `make lint && make test-unit` (and `uv run pytest
 tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py tests/unit/test_mcp_server.py
-tests/unit/test_note_outputs.py`). Next: review of PR #116, then merge.
+tests/unit/test_note_outputs.py tests/unit/test_cli_governance.py tests/unit/test_citation_validate.py`).
+Next: review of PR #116, then merge.
 
 The shared logger (ajbarea/techne#654), merged in #105:
 

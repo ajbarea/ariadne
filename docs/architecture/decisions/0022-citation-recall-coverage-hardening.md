@@ -111,33 +111,41 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 > table, code block and unflagged sentence of the draft, in order, and every claim that was cited
 > still is. Text differs only where a flagged claim stood, and only as prose. An unflagged piece that
 > ends its line in the draft still ends a line in the answer, so a repair cannot alter the end of a
-> heading, table row, or unflagged line before a flagged claim. Citations, spacing, asterisk emphasis
-> (`*`, not `_`), and list markers may change. A draft that made claims still makes one. The check
-> guarantees only that unflagged parts stay intact and edits stay where flagged claims stood, so the
-> draft is kept as well. A phrase list or a length threshold was rejected: it would name some bad
-> answers, not define a good one.
+> heading, table row, or unflagged line before a flagged claim. Where an unflagged sentence meets a
+> flagged one on the same line, the answer must have a sentence end at that same place by the same
+> splitter, so every unflagged sentence of the draft is a whole sentence of the answer. Citations,
+> spacing, asterisk emphasis (`*`, not `_`), and list markers may change. Known limit: signs and
+> spaces inside an unflagged sentence are compared loosely (`-5%` at the start of a bullet can become
+> `5%`). A draft that made claims still makes one. The check guarantees only that unflagged parts
+> stay intact and edits stay where flagged claims stood, so the draft is kept as well. A phrase list
+> or a length threshold was rejected: it would name some bad answers, not define a good one.
 >
 > *Inline code is not a code fence.* A line opens a code block only as CommonMark says: three or more
 > backticks, with no backtick in the text after them. A block closes at a line with at least as many
 > backticks and nothing else. `# research(2026-12): CommonMark 0.31.2, 4.5 Fenced code blocks,
 > https://spec.commonmark.org/0.31.2/#fenced-code-blocks`
 >
-> *No repair loses the draft.* It is written on disk before the step starts, and the final outputs
-> write to sibling temporary files before replacing the targets so a full disk keeps the draft.
-> Before repair or entailment runs, `citations.json` marks the draft `unchecked` (`ok: false`) until
-> the final write replaces it, so a run interrupted before its check completes fails `governance`,
-> shows "not checked" in `report`, and is refused by `require_finished`. An error or an unused
-> answer spends its pass, and the CLI says why. When a repair is used, the draft stays beside the
-> note as `draft.md` and the output names it. The MCP tool then keeps its temporary folder.
+> *No repair loses the draft.* Outputs (`note.md`, `provenance.jsonl`, `citations.json`,
+> `tradecraft.json`, `governance.json`) write to sibling temporary files before replacing the targets
+> so a full disk keeps the draft and never leaves a cut-off evidence row. Before repair or
+> entailment runs, `citations.json` is written first and marks the draft `unchecked` (`ok: false`),
+> and on the final write `citations.json` is replaced last; at any moment a stopped save leaves a
+> run that `require_finished` refuses and `governance` fails, and `governance` names a cut-off
+> evidence row instead of crashing. `report` shows "not checked" for an `unchecked` run, while the
+> MCP `workup` tool does not surface one because `run_workup` raises first. A failure on the first
+> save or when writing `draft.md` prints the run folder. An error or an unused answer spends its
+> pass, and the CLI says why. When a repair is used, the draft stays beside the note as `draft.md`
+> and the output names it. The MCP tool then keeps its temporary folder.
 >
 > *A run that stops early keeps its text.* What the agent had written is saved, not repaired, and
 > marked `incomplete` in `citations.json`, which fails the gate. That covers an error, Ctrl-C and a
 > cancelled call. When multiple finished results arrive, the note is the last finished result holding
-> a citation, or else the last non-empty one; cost and usage recorded on an earlier result are kept
-> when a later result omits them. Nothing scores an `incomplete` or `unchecked` run or learns from
-> it, because its scores would measure the failure. `require_finished` is the one check, and every
-> loader behind `eval`, `rubric`, `distil`, `reflect`, `compare`, `ratify` and `profiles --validate`
-> calls it. With no text at all, the error is raised as before.
+> a citation, or else the last non-empty one; when more than one finished, non-empty result arrives,
+> all of them are saved in order to `results.md` and named in the output; cost and usage recorded on
+> an earlier result are kept when a later result omits them. Nothing scores an `incomplete` or
+> `unchecked` run or learns from it, because its scores would measure the failure. `require_finished`
+> is the one check, and every loader behind `eval`, `rubric`, `distil`, `reflect`, `compare`,
+> `ratify` and `profiles --validate` calls it. With no text at all, the error is raised as before.
 > `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError;
 > a control timeout raises a plain Exception (claude-agent-sdk 0.2.195, _errors.py, query.py).`
 
