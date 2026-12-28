@@ -585,3 +585,46 @@ async def test_single_nonempty_result_does_not_write_results_md(tmp_path, monkey
     await _run(tmp_path, monkeypatch, turns)
     run = (tmp_path / "synthetic" / "halberd" / "latest").resolve()
     assert not (run / "results.md").exists()
+
+
+async def test_governance_and_assurance_name_an_unchecked_run(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from ariadne.provenance.assurance import build_verdict
+    from ariadne.provenance.citations import CitationReport
+    from ariadne.provenance.governance import audit_read_only
+    from ariadne.provenance.tradecraft import lint_estimative_language
+
+    verdict = build_verdict(
+        governance=audit_read_only([]),
+        citations=CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True),
+        coverage=None,
+        tradecraft=lint_estimative_language(""),
+        egress="inherit",
+    )
+    cit_axis = next(a for a in verdict.axes if a.key == "citations")
+    assert cit_axis.detail == "the citations were not checked"
+
+    monkeypatch.setattr(cli, "query", _interrupted(KeyboardInterrupt, _result(_DRAFT)))
+    with pytest.raises(KeyboardInterrupt):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (note,) = tmp_path.rglob("note.md")
+    capsys.readouterr()
+    assert _run_governance(str(note.parent)) == 1
+    assert "the citations were not checked" in capsys.readouterr().out
+
+
+async def test_writing_outputs_failure_prints_the_run_folder(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(cli, "query", _stand_in([_result(_DRAFT)]))
+    monkeypatch.setattr("ariadne.graph.subgraph.write_subgraph", lambda *_: None)
+
+    def broken_report(_out_dir: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ariadne.report.html.write_report", broken_report)
+    with pytest.raises(OSError, match="disk full"):
+        await cli.run_workup("Halberd", str(tmp_path), {}, repair=False)
+    (note,) = tmp_path.rglob("note.md")
+    err = capsys.readouterr().err
+    assert "Writing outputs" in err
+    assert str(note.parent) in err

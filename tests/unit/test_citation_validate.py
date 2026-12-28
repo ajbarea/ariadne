@@ -392,3 +392,11 @@ def test_a_payload_written_before_the_empty_flag_still_loads() -> None:
     assert loaded.empty is False
     assert loaded.incomplete is False
     assert loaded.unchecked is False
+
+
+def test_an_unchecked_report_names_its_problem_and_survives_its_json() -> None:
+    report = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+    assert report.problems == ["the citations were not checked"]
+    loaded = CitationReport.from_payload({"entity": "X", **asdict(report)})
+    assert loaded == report
+    assert loaded.unchecked is True
