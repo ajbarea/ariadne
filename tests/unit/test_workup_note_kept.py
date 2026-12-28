@@ -374,3 +374,33 @@ async def test_the_reason_a_repair_failed_is_printed(tmp_path, monkeypatch, caps
     repair = [_result("API Error: 529 overloaded", is_error=True)]
     await _run(tmp_path, monkeypatch, [_result(_DRAFT)], repair, repair)
     assert "the call failed: API Error: 529 overloaded" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("turns", "repair", "expect_incomplete"),
+    [
+        ([_result(_PART)], False, False),
+        ([_said(_PART), ProcessError("exit", exit_code=1)], True, True),
+    ],
+    ids=["no-repair", "stopped-run"],
+)
+async def test_entailment_failure_keeps_the_note_on_disk(
+    tmp_path, monkeypatch, turns, repair, expect_incomplete
+) -> None:
+    class BrokenVerifier:
+        def entails(self, claim: str, evidence: str) -> bool:
+            raise RuntimeError("entails failed")
+
+    monkeypatch.setattr(cli, "query", _stand_in(turns))
+    monkeypatch.setattr("ariadne.provenance.entailment.HHEMVerifier", BrokenVerifier)
+    with pytest.raises(RuntimeError, match="entails failed"):
+        await cli.run_workup("Halberd", str(tmp_path), {}, repair=repair, with_entail=True)
+    (note,) = tmp_path.rglob("note.md")
+    assert note.read_text(encoding="utf-8") == _PART
+    assert (note.parent / "provenance.jsonl").is_file()
+    citations = note.parent / "citations.json"
+    if expect_incomplete:
+        recorded = json.loads(citations.read_text(encoding="utf-8"))
+        assert recorded["ok"] is False and recorded["incomplete"] is True
+    else:
+        assert not citations.exists()

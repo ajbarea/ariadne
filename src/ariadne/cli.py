@@ -1210,8 +1210,14 @@ def workup_exit_code(
 DRAFT_NAME = "draft.md"  # the note as the agent wrote it, kept when a repair replaced it
 
 
-def _save_draft(out_dir: Path, note: str, ledger: ProvenanceLedger) -> None:
-    """Put the draft and its evidence on disk before the repair step, which may be interrupted."""
+def _save_draft(
+    out_dir: Path, entity: str, note: str, ledger: ProvenanceLedger, *, incomplete: bool = False
+) -> None:
+    """Put the note and its evidence on disk before repair or verification, which may fail."""
+    if incomplete:
+        report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
+        write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+        return
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "note.md").write_text(note, encoding="utf-8")
     ledger.write_jsonl(out_dir / "provenance.jsonl")
@@ -1287,19 +1293,15 @@ async def run_workup(
                 raise
             if not isinstance(exc, Exception):  # Ctrl-C or a cancelled call: save, then stop
                 note = (result_text or "\n".join(note_parts)).strip()
-                if result_text is not None:
-                    _save_draft(out_dir, note, ledger)
-                else:
-                    report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
-                    write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+                _save_draft(out_dir, entity, note, ledger, incomplete=result_text is None)
                 print(f"The run was interrupted; its text is in {out_dir}", file=sys.stderr)
                 raise
             had_error = True
             print(f"agent run failed: {exc}", file=sys.stderr)
         incomplete = had_error and result_text is None
         note = (result_text or "\n".join(note_parts)).strip()
+        _save_draft(out_dir, entity, note, ledger, incomplete=incomplete)
         if repair and not incomplete:
-            _save_draft(out_dir, note, ledger)
             try:
                 outcome = await repair_citations_loop(
                     note, ledger, call_llm=make_repair_caller(prof.model), verifier=verifier
