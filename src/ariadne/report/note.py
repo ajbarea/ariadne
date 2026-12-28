@@ -63,16 +63,16 @@ def write_outputs(
     if coverage_after is not None:
         cit_payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
     cit_path = out_dir / "citations.json"
-    if report.unchecked or report.incomplete:
-        _write_atomic(cit_path, json.dumps(cit_payload, indent=2))
-        _write_atomic(out_dir / "note.md", note)
-        _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
-    else:
-        _write_atomic(out_dir / "note.md", note)
-        if not cit_path.exists():
-            unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
-            _write_atomic(cit_path, json.dumps({"entity": entity, **asdict(unchecked)}, indent=2))
-        _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
+    finished = not (report.unchecked or report.incomplete)
+    # A finished check is written last. Until then the folder says "unchecked", also when it held
+    # an earlier checked run: a stopped save must not put a new note beside an old "ok".
+    first = cit_payload
+    if finished:
+        unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+        first = {"entity": entity, **asdict(unchecked)}
+    _write_atomic(cit_path, json.dumps(first, indent=2))
+    _write_atomic(out_dir / "note.md", note)
+    _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
     if tradecraft is not None:
         _write_atomic(out_dir / "tradecraft.json", json.dumps(asdict(tradecraft), indent=2))
     if governance is not None:
@@ -97,5 +97,5 @@ def write_outputs(
                 egress=profile.egress,
             ).to_payload()
         _write_atomic(out_dir / "governance.json", json.dumps(payload, indent=2))
-    if not (report.unchecked or report.incomplete):
+    if finished:
         _write_atomic(cit_path, json.dumps(cit_payload, indent=2))

@@ -92,7 +92,7 @@ async def run_workup_tool(
     A note whose run did not exit 0 comes back under a warning that names what failed. Without
     ``out_root`` the run gets a temporary folder, which is deleted once all its text is returned.
     """
-    from ariadne.cli import DRAFT_NAME, run_workup
+    from ariadne.cli import DRAFT_NAME, RESULTS_NAME, run_workup
 
     runner = runner or run_workup
     base_env = dict(os.environ) if env is None else dict(env)
@@ -116,11 +116,16 @@ async def run_workup_tool(
             text = note.read_text(encoding="utf-8")
             if code != 0:
                 text = f"{_failure_warning(run)}\n\n{text}"
-            draft = run.resolve() / DRAFT_NAME
-            if draft.exists():
-                return f"{text}\n\n> Citation repair changed this note. The draft is in {draft}."
-            returned = True
-            return text
+            kept = [
+                f"> {why} {path}."
+                for name, why in (
+                    (DRAFT_NAME, "Citation repair changed this note. The draft is in"),
+                    (RESULTS_NAME, "The run finished more than one result. All of them are in"),
+                )
+                if (path := run.resolve() / name).exists()
+            ]
+            returned = not kept
+            return "\n\n".join([text, *kept])
         return f"Workup for {entity!r} produced no analytic note (check stores / API key)."
     finally:
         if created_tmp and (returned or not _holds_note(Path(out_root))):

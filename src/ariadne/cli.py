@@ -1221,6 +1221,7 @@ def workup_exit_code(
 
 
 DRAFT_NAME = "draft.md"  # the note as the agent wrote it, kept when a repair replaced it
+RESULTS_NAME = "results.md"  # every finished result, kept when a run gave more than one
 
 
 def _pick_result(results: list[str]) -> str | None:
@@ -1256,7 +1257,7 @@ def _save_results(out_dir: Path, results: list[str]) -> None:
         return
     from ariadne.provenance.ledger import write_atomic
 
-    dest = out_dir / "results.md"
+    dest = out_dir / RESULTS_NAME
     body = "\n\n".join(f"## Result {i}\n\n{text}" for i, text in enumerate(non_empty, 1)) + "\n"
     try:
         write_atomic(dest, body)

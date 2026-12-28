@@ -87,6 +87,20 @@ def test_report_carries_the_folded_assurance_verdict(tmp_path: Path) -> None:
     data = extract_report_data(workup)
     assert data["governance"]["verdict"]["status"] == "advisory"
 
+    # A save that stopped before the citation check was stored: no banner for a check that the
+    # run does not have. A verdict that failed stays, whatever else is unfinished.
+    citations = json.loads((workup / "citations.json").read_text(encoding="utf-8"))
+    for state in ("unchecked", "incomplete"):
+        (workup / "citations.json").write_text(
+            json.dumps({**citations, "ok": False, state: True}), encoding="utf-8"
+        )
+        governance = extract_report_data(workup)["governance"]
+        assert "verdict" not in governance and governance["ok"] is True
+    failed = json.loads((workup / "governance.json").read_text(encoding="utf-8"))
+    failed["verdict"] |= {"status": "fail", "ok": False}
+    (workup / "governance.json").write_text(json.dumps(failed), encoding="utf-8")
+    assert extract_report_data(workup)["governance"]["verdict"]["status"] == "fail"
+
 
 def test_extract_pulls_entity_note_and_ledger(tmp_path: Path) -> None:
     data = extract_report_data(_make_workup(tmp_path))

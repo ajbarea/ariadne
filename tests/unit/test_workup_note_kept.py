@@ -367,6 +367,17 @@ async def test_the_mcp_tool_keeps_and_names_the_draft_a_repair_replaced(
     assert _OTHER in out and str(kept) in out
 
 
+async def test_the_mcp_tool_keeps_and_names_the_results_it_did_not_return(
+    mcp_tmp, monkeypatch
+) -> None:
+    turn = [_result(_OTHER), _result("Background task done.")]
+    monkeypatch.setattr(cli, "query", _stand_in(turn))
+    out = await run_workup_tool("Halberd", env={})
+    (kept,) = [p for p in mcp_tmp.rglob("results.md") if "latest" not in p.parts]
+    assert "Background task done." in kept.read_text(encoding="utf-8")
+    assert _OTHER in out and str(kept) in out and "draft" not in out
+
+
 async def test_the_mcp_tool_deletes_its_folder_when_all_text_is_returned(
     mcp_tmp, monkeypatch
 ) -> None:
@@ -578,6 +589,26 @@ async def test_multiple_finished_nonempty_results_are_saved_to_results_md(
     assert saved.index(_PART) < saved.index("Background task done.") < saved.index("Third result.")
     captured = capsys.readouterr()
     assert str(run / "results.md") in captured.out + captured.err
+
+
+async def test_an_interrupt_keeps_every_finished_result(tmp_path, monkeypatch, capsys) -> None:
+    turns = [_result(_PART), _result("Second result.")]
+    monkeypatch.setattr(cli, "query", _interrupted(KeyboardInterrupt, *turns))
+    with pytest.raises(KeyboardInterrupt):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (saved,) = [p for p in tmp_path.rglob("results.md") if "latest" not in p.parts]
+    assert "Second result." in saved.read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    monkeypatch.setattr("ariadne.provenance.ledger.write_atomic", _full_disk)
+    monkeypatch.setattr(cli, "query", _stand_in(turns))
+    with pytest.raises(OSError, match="No space left"):
+        await cli.run_workup("Halberd", str(tmp_path / "full"), {})
+    assert f"the run is in {tmp_path / 'full'}" in capsys.readouterr().err
+
+
+def _full_disk(*_args) -> None:
+    raise OSError(28, "No space left on device")
 
 
 async def test_single_nonempty_result_does_not_write_results_md(tmp_path, monkeypatch) -> None:

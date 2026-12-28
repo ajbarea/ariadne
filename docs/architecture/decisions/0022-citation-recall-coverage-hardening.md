@@ -127,11 +127,12 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 >
 > *No repair loses the draft.* Outputs (`note.md`, `provenance.jsonl`, `citations.json`,
 > `tradecraft.json`, `governance.json`) write to sibling temporary files before replacing the targets
-> so a full disk keeps the draft and never leaves a cut-off evidence row. Before repair or
-> entailment runs, `citations.json` is written first and marks the draft `unchecked` (`ok: false`),
-> and on the final write `citations.json` is replaced last; at any moment a stopped save leaves a
-> run that `require_finished` refuses and `governance` fails, and `governance` names a cut-off
-> evidence row instead of crashing. `report` shows "not checked" for an `unchecked` run, while the
+> so a full disk keeps the draft and never leaves a cut-off evidence row. Every save writes
+> `citations.json` first, marked `unchecked` (`ok: false`) until the check is stored, and a finished
+> save replaces it last. So once a save has written its first file, a stop leaves a run that
+> `require_finished` refuses and `governance` fails, also in a folder that held a checked run.
+> `governance` names a cut-off evidence row instead of crashing. `report` shows "not checked" for an
+> `unchecked` run, without the passing assurance banner that a stopped save may leave behind, while the
 > MCP `workup` tool does not surface one because `run_workup` raises first. A failure on the first
 > save or when writing `draft.md` prints the run folder. An error or an unused answer spends its
 > pass, and the CLI says why. When a repair is used, the draft stays beside the note as `draft.md`
@@ -141,7 +142,8 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 > marked `incomplete` in `citations.json`, which fails the gate. That covers an error, Ctrl-C and a
 > cancelled call. When multiple finished results arrive, the note is the last finished result holding
 > a citation, or else the last non-empty one; when more than one finished, non-empty result arrives,
-> all of them are saved in order to `results.md` and named in the output; cost and usage recorded on
+> all of them are saved in order to `results.md` and named in the output, and the MCP tool then
+> keeps its temporary folder and names the file; cost and usage recorded on
 > an earlier result are kept when a later result omits them. Nothing scores an `incomplete` or
 > `unchecked` run or learns from it, because its scores would measure the failure. `require_finished`
 > is the one check, and every loader behind `eval`, `rubric`, `distil`, `reflect`, `compare`,

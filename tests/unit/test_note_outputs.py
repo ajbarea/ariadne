@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from ariadne.provenance.citations import validate_citations
 from ariadne.provenance.governance import audit_read_only
 from ariadne.provenance.ledger import ProvenanceLedger
@@ -213,7 +215,8 @@ def test_write_outputs_keeps_existing_note_when_disk_is_full(tmp_path, monkeypat
         )
 
     assert note_path.read_text(encoding="utf-8") == draft
-    assert [p.name for p in tmp_path.iterdir()] == ["note.md"]
+    # The folder already says "unchecked", and no half-written file is left behind.
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["citations.json", "note.md"]
 
 
 def test_write_outputs_keeps_existing_provenance_when_disk_is_full(tmp_path, monkeypatch) -> None:
@@ -258,6 +261,58 @@ def test_write_outputs_keeps_existing_provenance_when_disk_is_full(tmp_path, mon
 
     assert prov_path.read_text(encoding="utf-8") == existing
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+@pytest.mark.parametrize("held", ["nothing", "a checked run"])
+def test_a_save_stopped_at_any_file_never_looks_checked(tmp_path, monkeypatch, held) -> None:
+    from ariadne.cli import _run_governance
+    from ariadne.report import note as note_module
+    from ariadne.runs import IncompleteRun, require_finished
+
+    led = ProvenanceLedger()
+    led.record("mcp__neo4j__read_neo4j_cypher", {"query": "Q"}, "r")
+    real_write = note_module._write_atomic
+
+    def save(folder, text) -> None:
+        write_outputs(
+            folder,
+            entity="Alpha",
+            note=text,
+            ledger=led,
+            report=validate_citations(text, led),
+            tradecraft=lint_estimative_language(text),
+            governance=audit_read_only(led.entries),
+        )
+
+    names: list[str] = []
+    monkeypatch.setattr(
+        note_module,
+        "_write_atomic",
+        lambda path, text: (names.append(path.name), real_write(path, text)),
+    )
+    save(tmp_path / "count", "First [cite:g1].")
+    assert names[0] == names[-1] == "citations.json" and len(names) == 6
+
+    for stop_at in range(1, len(names)):
+        folder = tmp_path / str(stop_at)
+        monkeypatch.setattr(note_module, "_write_atomic", real_write)
+        if held == "a checked run":
+            save(folder, "First [cite:g1].")
+            require_finished(folder)
+        done: list[str] = []
+
+        def stopping(path, text, done=done, stop_at=stop_at) -> None:
+            if len(done) == stop_at:
+                raise KeyboardInterrupt
+            done.append(path.name)
+            real_write(path, text)
+
+        monkeypatch.setattr(note_module, "_write_atomic", stopping)
+        with pytest.raises(KeyboardInterrupt):
+            save(folder, "Second [cite:g1].")
+        with pytest.raises(IncompleteRun):
+            require_finished(folder)
+        assert _run_governance(str(folder)) != 0, f"stopped after {done}"
 
 
 def test_write_outputs_stopped_during_draft_save_leaves_run_refused(tmp_path, monkeypatch) -> None:
