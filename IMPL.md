@@ -9,8 +9,12 @@ and git history.
 Branch fix/small-1226: a test holds the run manifest's version to `pyproject.toml` (#101). Verify:
 `uv run pytest tests/unit/test_runs.py`. Next: a fresh review of the PR, then merge.
 
-Branch feat/shared-logger-654: the CLI and the MCP server log through techne's shared logger
-(ajbarea/techne#654).
+Branch fix/empty-notes: an empty note fails the citation check, a failed repair keeps the draft, and
+the MCP `workup` tool names a failed check above the note (#109, ADR-0022). Verify: `uv run pytest
+tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py tests/unit/test_mcp_server.py`.
+Next: a fresh review of the PR, then merge.
+
+The shared logger (ajbarea/techne#654), merged in #105:
 
 - `src/ariadne/applog.py` is techne's copy: never edit it here, run techne's `sync_logger.py` instead.
 - `observability.setup_logging` sets it up for both; `cli._logged` writes one line per command, and
@@ -19,7 +23,6 @@ Branch feat/shared-logger-654: the CLI and the MCP server log through techne's s
   their errors. It covers what the environment and the command line hold, in any variable.
 - `index` leaves by `os._exit`, and so does a command that loaded torch: no `process.stop`.
 - `__version__` now comes from the installed package (it said 0.1.0).
-- Reviewed twice; the last fix has tests and no third review. Next: merge.
 
 ## Done
 

@@ -17,7 +17,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from ariadne.provenance.citations import citation_coverage, validate_citations
+from ariadne.provenance.citations import citation_coverage, is_empty_note, validate_citations
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -105,7 +105,8 @@ async def repair_citations_loop(
 
     Only recall (``uncited``) is repaired; ``dangling`` / ``unsupported`` are surfaced
     in the returned report, not rewritten. The gate decides when to stop, so the loop
-    cannot talk itself out of a correct note the way an LLM self-judge would. Returns
+    cannot talk itself out of a correct note the way an LLM self-judge would. An empty
+    answer spends its pass and leaves the note as it was. Returns
     the raw-vs-repaired coverage so the gain is a measured number (ADR-0023).
     """
     coverage_before = citation_coverage(note)
@@ -114,8 +115,11 @@ async def repair_citations_loop(
     for _ in range(max_passes):
         if report.ok or not report.uncited:
             break
-        note = await repair_citations(note, ledger, report.uncited, call_llm=call_llm)
+        revised = await repair_citations(note, ledger, report.uncited, call_llm=call_llm)
         passes_run += 1
+        if is_empty_note(revised):
+            continue
+        note = revised
         report = validate_citations(note, ledger, verifier=verifier)
     return RepairOutcome(
         note=note,

@@ -260,3 +260,26 @@ def test_setup_telemetry_warns_when_the_endpoint_is_set_but_the_sdk_is_missing(
     [record] = [r for r in caplog.records if r.name == "ariadne.observability"]
     assert record.levelname == "WARNING"
     assert "nothing is exported" in record.getMessage()
+
+
+def test_an_empty_note_counts_as_one_citation_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ariadne import observability
+    from ariadne.provenance.citations import validate_citations
+    from ariadne.provenance.ledger import ProvenanceLedger
+
+    counted: list[int] = []
+
+    class Counter:
+        def add(self, n: int, attrs: dict) -> None:
+            counted.append(n)
+
+    monkeypatch.setattr(observability, "_failures", Counter())
+    led = ProvenanceLedger()
+    observability.record_workup_metrics(
+        entity="Halberd",
+        dataset="synthetic",
+        duration_s=1.0,
+        report=validate_citations("", led),
+        led=led,
+    )
+    assert counted == [1]

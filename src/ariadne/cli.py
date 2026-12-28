@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    ClaudeSDKError,
     HookMatcher,
     ResultMessage,
     TextBlock,
@@ -808,14 +809,7 @@ def _load_unified_verdict(workup_dir: Path, governance: GovernanceReport):
     if not cit_path.exists():
         return None
     cit = json.loads(cit_path.read_text(encoding="utf-8"))
-    citations = CitationReport(
-        ok=cit.get("ok", False),
-        cited=cit.get("cited", []),
-        dangling=cit.get("dangling", []),
-        unused=cit.get("unused", []),
-        uncited=cit.get("uncited", []),
-        unsupported=cit.get("unsupported", []),
-    )
+    citations = CitationReport.from_payload(cit)
     cov_block = cit.get("coverage")
     coverage = (
         CoverageStats(
@@ -1118,17 +1112,30 @@ def build_repair_options(model: str | None) -> ClaudeAgentOptions:
 
 
 def make_repair_caller(model: str | None) -> Callable[[str], Awaitable[str]]:
-    """Return an injected ``call_llm`` that runs one tool-less repair query (P-Cite)."""
+    """Return an injected ``call_llm`` that runs one tool-less repair query (P-Cite).
+
+    A query that failed answers "", so the loop keeps the paid draft: the SDK puts an API error's
+    own text in ``result``, then raises ``ResultError``.
+    """
     options = build_repair_options(model)
 
     async def _call(prompt: str) -> str:
         parts: list[str] = []
         result_text: str | None = None
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
-                parts.extend(b.text for b in message.content if isinstance(b, TextBlock))
-            elif isinstance(message, ResultMessage):
-                result_text = message.result
+        failure: object = None
+        try:
+            async for message in query(prompt=prompt, options=options):
+                if isinstance(message, AssistantMessage):
+                    parts.extend(b.text for b in message.content if isinstance(b, TextBlock))
+                elif isinstance(message, ResultMessage):
+                    result_text = message.result
+                    if message.is_error:
+                        failure = result_text or message.subtype
+        except ClaudeSDKError as exc:
+            failure = exc
+        if failure is not None:
+            print(f"Citation repair failed, the draft is kept: {failure}", file=sys.stderr)
+            return ""
         return (result_text or "\n".join(parts)).strip()
 
     return _call
@@ -1292,9 +1299,7 @@ async def run_workup(
         print("agent run reported an error", file=sys.stderr)
     if not report.ok:
         print(
-            f"Citation check FAILED — dangling: {report.dangling} · "
-            f"uncited claims: {len(report.uncited)} · "
-            f"unsupported claims: {len(report.unsupported)}",
+            f"Citation check FAILED — {' · '.join(report.problems)}",
             file=sys.stderr,
         )
     code = workup_exit_code(

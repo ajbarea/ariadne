@@ -13,6 +13,7 @@ stores (NEO4J_*/DATABASE_URI) + ANTHROPIC_API_KEY per install.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -25,6 +26,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
 from ariadne import applog
+from ariadne.provenance.citations import CitationReport
 from ariadne.runs import slug as entity_slug
 
 log = logging.getLogger(__name__)
@@ -54,6 +56,21 @@ mcp = _Server(
 _Runner = Callable[..., Awaitable[int]]
 
 
+def _failure_warning(run: Path) -> str:
+    """A line for the top of a note whose run failed, naming what failed.
+
+    The note was paid for and may still be useful, so it is returned, not replaced by an error.
+    """
+    recorded = run / "citations.json"
+    problems = (
+        CitationReport.from_payload(json.loads(recorded.read_text(encoding="utf-8"))).problems
+        if recorded.exists()
+        else []
+    )
+    named = "; ".join(problems) or "the agent run ended with an error"
+    return f"> **Warning: this note did not pass its checks:** {named}."
+
+
 async def run_workup_tool(
     entity: str,
     *,
@@ -66,7 +83,10 @@ async def run_workup_tool(
     out_root: str | None = None,
     slug: str | None = None,
 ) -> str:
-    """Run a workup and return the cited note text (testable core, DI'd runner)."""
+    """Run a workup and return the cited note text (testable core, DI'd runner).
+
+    A note whose run did not exit 0 comes back under a warning that names what failed.
+    """
     if runner is None:
         from ariadne.cli import run_workup
 
@@ -76,7 +96,7 @@ async def run_workup_tool(
     out_root = out_root or tempfile.mkdtemp(prefix="ariadne-mcp-")
     slug = slug or entity_slug(entity)
     try:
-        await runner(
+        code = await runner(
             entity,
             out_root,
             base_env,
@@ -85,9 +105,11 @@ async def run_workup_tool(
             with_semantic=semantic,
             profile=profile,
         )
-        note = Path(out_root) / dataset / slug / "latest" / "note.md"
+        run = Path(out_root) / dataset / slug / "latest"
+        note = run / "note.md"
         if note.exists():
-            return note.read_text(encoding="utf-8")
+            text = note.read_text(encoding="utf-8")
+            return text if code == 0 else f"{_failure_warning(run)}\n\n{text}"
         return f"Workup for {entity!r} produced no analytic note (check stores / API key)."
     finally:
         if created_tmp:
@@ -106,6 +128,7 @@ async def workup(
 
     Traverses the graph + (optionally) relational and semantic stores, reconciles
     across sources, and returns a note where every fact carries a [cite:gN] source.
+    A note that failed its checks starts with a warning that names the failure.
     The ``profile`` selects the model + operating envelope from the deployment's
     curated allowlist (see ``list_profiles``).
     """

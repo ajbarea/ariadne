@@ -68,6 +68,7 @@ def scores_from_reports(citations, tradecraft, governance) -> dict:
             "uncited": len(citations.uncited),
             "dangling": len(citations.dangling),
             "unsupported": len(citations.unsupported),
+            "empty": citations.empty,
         },
         "tradecraft": {"nonstandard_terms": sorted(set(tradecraft.nonstandard_terms))},
         "governance": {"ok": governance.ok},

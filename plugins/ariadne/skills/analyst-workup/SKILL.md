@@ -21,6 +21,8 @@ Call the `workup` tool from the bundled `ariadne` MCP server.
 
 The server returns a cited analytic note. Every factual claim carries a `[cite:gN]` inline source tag. Present the note verbatim; do not infer, extend, or fabricate facts beyond it.
 
+A note that failed its checks starts with a **Warning** line that names the failure. Keep that line, and tell the user the note did not pass.
+
 ## Prerequisites
 
 The Ariadne MCP server requires:

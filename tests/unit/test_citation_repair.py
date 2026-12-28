@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ariadne.provenance.ledger import ProvenanceLedger
 from ariadne.provenance.repair import (
     build_repair_prompt,
@@ -146,3 +148,47 @@ async def test_repair_loop_reports_no_gain_when_the_model_cannot_fix() -> None:
     assert outcome.coverage_before.fraction == 0.0
     assert outcome.coverage_after.fraction == 0.0
     assert outcome.passes_run == 2
+
+
+# ── A repair that answers with nothing must not cost the paid draft (#109) ──
+
+
+@pytest.mark.parametrize("answer", ["", " \n", "# Workup\n\n## ACH\n"])
+async def test_repair_loop_keeps_the_draft_when_the_answer_is_empty(answer: str) -> None:
+    note = "## Summary\nHalberd leads Signals-Cell [cite:g1].\n\n## ACH\nH1 is favored.\n"
+    calls = {"n": 0}
+
+    async def silent_llm(prompt: str) -> str:
+        calls["n"] += 1
+        return answer
+
+    outcome = await repair_citations_loop(note, _ledger(), call_llm=silent_llm, max_passes=2)
+
+    assert outcome.note == note
+    assert outcome.report.ok is False
+    assert outcome.report.uncited == ["H1 is favored."]
+    assert outcome.coverage_after == outcome.coverage_before
+    assert calls["n"] == outcome.passes_run == 2
+
+
+async def test_repair_loop_tries_again_after_an_empty_answer() -> None:
+    note = "## ACH\nH1 is favored.\n"
+    answers = iter(["", "## ACH\nH1 is favored [cite:g1].\n"])
+
+    async def llm(prompt: str) -> str:
+        return next(answers)
+
+    outcome = await repair_citations_loop(note, _ledger(), call_llm=llm)
+
+    assert outcome.report.ok is True
+    assert "[cite:g1]" in outcome.note
+
+
+async def test_repair_loop_fails_an_empty_draft_without_a_call() -> None:
+    async def llm(prompt: str) -> str:
+        raise AssertionError("nothing to repair")
+
+    outcome = await repair_citations_loop("", _ledger(), call_llm=llm)
+
+    assert outcome.report.ok is False
+    assert outcome.report.empty is True

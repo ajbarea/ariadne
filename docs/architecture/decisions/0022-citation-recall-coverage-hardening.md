@@ -100,6 +100,15 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
   ≤2 passes (correct behavior: the gate still has teeth). `pysbd` is rule-frozen
   (last release 2021), which is acceptable and arguably desirable for a deterministic gate.
 
+> **Follow-up: an empty note fails, and a failed repair keeps the draft, 2026-12-28.** A note with no
+> text has no uncited claim, so the gate passed it, and an empty repair answer replaced a paid draft
+> ([#109](https://github.com/ajbarea/ariadne/issues/109)). The gate now fails a note that has no text
+> outside its headings. The loop ignores an empty answer: the pass counts against the bound and the
+> draft stays. A repair query that errors is treated as an empty answer; before, its error text
+> could become the note, or the raise could end the run before the note was saved.
+> `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError
+> (claude-agent-sdk 0.2.195, _errors.py).`
+
 ## Sources
 
 - Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes), https://arxiv.org/abs/2509.21557

@@ -3,6 +3,8 @@
 The analytic note cites retrieved facts, from any store, as ``[cite:gN]``. A note PASSES validation
 only when all of these hold:
 
+- **Something was written** — a note with no text has no uncited claim, so the
+  checks below would all pass it.
 - **Precision (no dangling)** — every ``[cite:gN]`` resolves to a ledger entry
   (no fabricated sources).
 - **Recall (coverage)** — every asserted claim carries a citation; a note may
@@ -24,7 +26,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import pysbd
 
@@ -35,7 +37,7 @@ from ariadne.provenance.tradecraft import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
 
     from ariadne.provenance.ledger import ProvenanceLedger
 
@@ -73,6 +75,34 @@ class CitationReport:
     unsupported: list[str] = field(
         default_factory=list
     )  # claims the cited evidence does not entail
+    empty: bool = False  # the note has no text outside its headings (failure)
+
+    @property
+    def problems(self) -> list[str]:
+        """What failed, one short phrase each; empty when the note passed."""
+        found: list[str] = []
+        if self.empty:
+            found.append("the note is empty")
+        if self.uncited:
+            found.append(f"{len(self.uncited)} uncited claim(s)")
+        if self.dangling:
+            found.append(f"citations to nothing in the ledger: {', '.join(self.dangling)}")
+        if self.unsupported:
+            found.append(f"{len(self.unsupported)} unsupported claim(s)")
+        return found
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> CitationReport:
+        """The report a run recorded in ``citations.json``; a key it lacks reads as none found."""
+        return cls(
+            ok=payload.get("ok", False),
+            cited=payload.get("cited", []),
+            dangling=payload.get("dangling", []),
+            unused=payload.get("unused", []),
+            uncited=payload.get("uncited", []),
+            unsupported=payload.get("unsupported", []),
+            empty=payload.get("empty", False),
+        )
 
 
 @dataclass(frozen=True)
@@ -91,6 +121,15 @@ class CoverageStats:
     covered: int
     total: int
     fraction: float | None
+
+
+def is_empty_note(note: str) -> bool:
+    """Has the note no text at all outside headings and code-fence markers?"""
+    return not any(
+        any(c.isalnum() for c in line)
+        for line in note.splitlines()
+        if not _HEADER_RE.match(line) and not line.strip().startswith("```")
+    )
 
 
 def extract_citations(note: str) -> list[str]:
@@ -239,19 +278,21 @@ def find_unsupported_claims(
 def validate_citations(
     note: str, ledger: ProvenanceLedger, verifier: EntailmentVerifier | None = None
 ) -> CitationReport:
-    """Validate a note: precision (no dangling), recall (no uncited), and — when a
-    ``verifier`` is supplied — entailment (no unsupported)."""
+    """Validate a note: it says something, precision (no dangling), recall (no uncited),
+    and — when a ``verifier`` is supplied — entailment (no unsupported)."""
     cited = extract_citations(note)
     ledger_ids = [e["id"] for e in ledger.entries]
     dangling = [c for c in cited if not ledger.has(c)]
     unused = [i for i in ledger_ids if i not in cited]
     uncited = find_uncited_claims(note)
     unsupported = find_unsupported_claims(note, ledger, verifier) if verifier is not None else []
+    empty = is_empty_note(note)
     return CitationReport(
-        ok=not dangling and not uncited and not unsupported,
+        ok=not empty and not dangling and not uncited and not unsupported,
         cited=cited,
         dangling=dangling,
         unused=unused,
         uncited=uncited,
         unsupported=unsupported,
+        empty=empty,
     )
