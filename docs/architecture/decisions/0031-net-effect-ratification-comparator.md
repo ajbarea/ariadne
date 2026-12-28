@@ -63,8 +63,9 @@ Adopt **option 4**, in `src/ariadne/learning/netcheck.py` + an `ariadne compare`
 - **Per-dimension net effect.** Over the gold-anchored dimensions (`grounded` as 1/0, `recall`,
   `trajectory`, `supporting_fact_f1`, `citation_coverage`), compute each side's mean and classify
   the move against the known ideal (1.0): **repair** (baseline below ideal → candidate at ideal),
-  **regression** (baseline at ideal → candidate below), or directional **improvement / decline /
-  neutral**. `net = repairs − regressions`.
+  **regression** (baseline at ideal → candidate below; for a hard-gated dimension, *any* drop, see
+  the 2026-12-28 change below), or directional **improvement / decline / neutral**.
+  `net = repairs − regressions`.
 - **Verdict.** *Reject* on any regression of a hard-gated dimension (`grounded` / `citation_coverage`)
   or `net < 0`; *ratify* on `net > 0` with no hard regression; *neutral* otherwise. The verdict is the
   ratification evidence a human acts on (the agent never auto-applies).
@@ -88,6 +89,21 @@ Adopt **option 4**, in `src/ariadne/learning/netcheck.py` + an `ariadne compare`
   interval / significance test over many trials, and wiring the verdict into an auto-ratify gate
   are deferred: named, not built. A single-run-per-side comparison is supported but caveated as
   noisy on purpose.
+
+> **Change: any drop in a hard limit rejects, 2026-12-28.** This ADR first counted a regression
+> only when the baseline mean was at 1.0. Over three trials, one bad baseline run puts that mean
+> below 1.0. From there a candidate could take `grounded` from 0.67 to 0, repair `recall`, and still
+> be ratified ([#110](https://github.com/ajbarea/ariadne/issues/110)). For the two hard-gated
+> dimensions, `grounded` and `citation_coverage`, a candidate mean below the baseline mean is now a
+> regression from any baseline, so it rejects. The other dimensions keep the original rule.
+>
+> *A drop inside the noise of three trials also rejects.* The ADRs do not set a noise band: this one
+> says trials are stochastic and defers the significance test, and ADR-0034 defers it again. So the
+> comparator takes the stricter reading, with no tolerance. The cost is a false reject: a harmless
+> skill can lose one trial to chance. That error is the cheap one, because nothing is frozen and
+> the pair can be run again with more trials. A tolerance would let a real loss of grounding
+> through unmeasured. Means are exact, so rounding alone never reads as a drop. A significance
+> test, when it is built, is the way to relax this rule.
 
 Sources: SkillGen verifier-gate on net gain ([arXiv 2605.10999](https://arxiv.org/html/2605.10999));
 "you cannot identify bad skills by reading the text," negative transfer ~25%: Microsoft SkillLens /

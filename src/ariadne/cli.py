@@ -694,13 +694,29 @@ def _run_ratify(
     candidate skill OFF vs ON) over the same instance and nets them via `compare`, gating on whether
     the skill actually fired (SkillTester — else the delta is ambient variance). ``--apply`` freezes
     the skill only on a clean ratify; default is propose-only. Exit code mirrors `compare`:
-    reject = 1, ratify / neutral / abstain = 0, incomparable = 2.
+    reject = 1, ratify / neutral / abstain = 0, incomparable = 2. A candidate that cannot be
+    staged or frozen safely, or a freeze that failed, is also 2; the first is refused before any run.
     """
     from ariadne.learning.netcheck import IncomparableRuns
-    from ariadne.learning.ratify import apply_ratification, render_ratification_md, run_ratify
+    from ariadne.learning.ratify import (
+        apply_ratification,
+        freeze_target,
+        render_ratification_md,
+        run_ratify,
+        skill_name_of,
+    )
 
     if not (Path(candidate_skill) / "SKILL.md").is_file():
         print(f"No SKILL.md under {candidate_skill} to ratify.", file=sys.stderr)
+        return 2
+    base_skills = base_skills or [".claude/skills/entity-workup"]
+    try:
+        for skill in (candidate_skill, *base_skills):
+            skill_name_of(skill)
+        if apply_:
+            freeze_target(candidate_skill, skills_root)
+    except (OSError, ValueError) as exc:
+        print(f"Cannot ratify: {exc}", file=sys.stderr)
         return 2
     if runner is None:
         if not env.get("ANTHROPIC_API_KEY"):
@@ -722,7 +738,7 @@ def _run_ratify(
             n=trials,
             env=env,
             out_root=out,
-            base_skills=base_skills or [".claude/skills/entity-workup"],
+            base_skills=base_skills,
             runner=runner,
             scorer=scorer,
         )
@@ -733,7 +749,11 @@ def _run_ratify(
     print(render_ratification_md(outcome))
     if apply_:
         if outcome.verdict == "ratify":
-            dest = apply_ratification(candidate_skill, skills_root=skills_root)
+            try:
+                dest = apply_ratification(candidate_skill, skills_root=skills_root)
+            except (OSError, ValueError) as exc:
+                print(f"Not applied: {exc}", file=sys.stderr)
+                return 2
             print(f"Applied — froze `{outcome.expected_skill}` to {dest} (ratified on a net gain).")
         else:
             print(

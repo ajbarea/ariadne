@@ -100,6 +100,63 @@ def test_repairs_and_regressions_are_reported_separately() -> None:
     assert dims["citation_coverage"] == "regression"
 
 
+# --- a hard limit rejects any drop, from any baseline ---------------------------------
+
+
+def _trials(dim: str, values: list, **rest: object) -> list[RunArtifacts]:
+    return [_run({**_CLEAN, **rest, dim: v}) for v in values]
+
+
+def test_a_drop_from_an_imperfect_baseline_rejects() -> None:
+    # One bad baseline trial must not hide a collapse of both hard limits behind a recall repair.
+    base = [
+        _run({**_CLEAN, "grounded": g, "citation_coverage": 0.95, "recall": 0.5})
+        for g in (True, True, False)
+    ]
+    cand = [_run({**_CLEAN, "grounded": False, "citation_coverage": 0.1})] * 3
+    net = compare(base, cand)
+    dims = {d.dimension: d.verdict for d in net.deltas}
+    assert dims["grounded"] == dims["citation_coverage"] == "regression"
+    assert dims["recall"] == "repair"
+    assert net.regressions == 2
+    assert net.verdict == "reject"
+
+
+@pytest.mark.parametrize(
+    ("dim", "before", "after"),
+    [
+        ("grounded", [True, True, False], [True, False, False]),  # one trial of three
+        ("citation_coverage", [0.9, 0.9, 0.9], [0.9, 0.9, 0.89]),  # inside any noise band
+    ],
+)
+def test_a_small_drop_in_a_hard_limit_still_rejects(dim: str, before: list, after: list) -> None:
+    net = compare(_trials(dim, before, recall=0.5), _trials(dim, after))
+    assert net.repairs == 1  # recall, which would otherwise carry the verdict
+    assert net.verdict == "reject"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [([0.1, 0.2, 0.3], [0.3, 0.2, 0.1]), ([0.2] * 3, [0.2] * 2), ([0.4] * 3, [0.4] * 5)],
+)
+def test_equal_means_are_not_a_drop_by_rounding(before: list, after: list) -> None:
+    net = compare(_trials("citation_coverage", before), _trials("citation_coverage", after))
+    assert net.verdict == "neutral"
+
+
+def test_a_rise_in_a_hard_limit_does_not_reject() -> None:
+    net = compare(
+        _trials("citation_coverage", [0.8] * 3, recall=0.5), _trials("citation_coverage", [0.9] * 3)
+    )
+    assert net.verdict == "ratify"
+
+
+def test_a_drop_below_ideal_in_a_soft_dimension_is_a_decline() -> None:
+    net = compare(_trials("trajectory", [0.9] * 3, recall=0.5), _trials("trajectory", [0.8] * 3))
+    assert {d.dimension: d.verdict for d in net.deltas}["trajectory"] == "decline"
+    assert net.verdict == "ratify"
+
+
 # --- means over multiple trials -----------------------------------------------------
 
 

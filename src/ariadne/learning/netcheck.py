@@ -15,6 +15,7 @@ existing `eval.json`; it never recomputes a score (the eval stays the single sco
 from __future__ import annotations
 
 import json
+import statistics
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 # Gold-anchored dimensions whose ideal (1.0) is known; grounded is taken as 1.0/0.0.
 _GOLD = ("grounded", "recall", "trajectory", "supporting_fact_f1", "citation_coverage")
-# Hard-gated dimensions: a regression here forces a reject regardless of the net count.
+# Hard-gated dimensions: any drop here is a regression and rejects, whatever the net count says.
 _GATED = ("grounded", "citation_coverage")
 _MIN_TRIALS = 3  # below this per side, the verdict is directional only (stochastic eval)
 
@@ -80,14 +81,15 @@ def _mean_scores(runs: list[RunArtifacts]) -> dict[str, float]:
             elif isinstance(v, (int, float)):
                 vals.append(float(v))
         if vals:
-            out[dim] = sum(vals) / len(vals)
+            # The exact mean: a rounding error must not read as a drop in a hard limit.
+            out[dim] = statistics.mean(vals)
     return out
 
 
-def _classify(baseline: float, candidate: float, ideal: float = 1.0) -> str:
+def _classify(baseline: float, candidate: float, *, gated: bool, ideal: float = 1.0) -> str:
     if baseline < ideal <= candidate:
         return "repair"
-    if candidate < ideal <= baseline:
+    if candidate < baseline and (gated or baseline >= ideal):
         return "regression"
     if candidate > baseline:
         return "improvement"
@@ -134,7 +136,7 @@ def compare(baselines: list[RunArtifacts], candidates: list[RunArtifacts]) -> Ne
     for dim in _GOLD:
         if dim not in base or dim not in cand:
             continue
-        verdict = _classify(base[dim], cand[dim])
+        verdict = _classify(base[dim], cand[dim], gated=dim in _GATED)
         deltas.append(DimDelta(dim, base[dim], cand[dim], cand[dim] - base[dim], verdict))
         repairs += verdict == "repair"
         regressions += verdict == "regression"

@@ -14,6 +14,9 @@ real ones; tests supply fakes), so producing-and-measuring is testable without s
 # saturation/cancellation (Counterfactual Trace Auditing, arXiv 2605.11946); matched baseline with
 # the skill disabled + an invocation gate so ambient capability is not misattributed to the skill,
 # ~14% help / ~78% no-effect / ~8% harm (SkillTester, arXiv 2603.28815). ADR-0034.
+# research(2026-12): a skill name is at most 64 lowercase letters, digits and hyphens
+# (agentskills.io/specification); capitals and `_` pass here because `distil` puts a dataset's name
+# in the skill's. A rename within one filesystem is atomic (Python docs, os.rename).
 """
 
 from __future__ import annotations
@@ -34,6 +37,9 @@ if TYPE_CHECKING:
 
     from ariadne.learning.netcheck import NetEffect
     from ariadne.learning.runs import RunArtifacts
+
+
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 @dataclass(frozen=True)
@@ -84,16 +90,22 @@ def skill_name_of(skill_dir: str | Path) -> str:
     """The ``name:`` from a skill dir's ``SKILL.md`` frontmatter.
 
     Raises ``FileNotFoundError`` if there is no ``SKILL.md`` and ``ValueError`` if it carries no
-    ``name:`` — the candidate's name is both its staged dir and the expected invocation, so an
-    unnameable skill cannot be ratified.
+    ``name:`` or one that is not a plain skill name. The name is joined to the staging folder and
+    to the skills folder, so a name that is a path would write outside both.
     """
     md = (Path(skill_dir) / "SKILL.md").read_text(encoding="utf-8")
     parts = md.split("---", 2)
     block = parts[1] if len(parts) >= 3 and parts[0].strip() == "" else md
-    m = re.search(r"^name:\s*(.+?)\s*$", block, re.MULTILINE)
+    m = re.search(r"^name:(.*)$", block, re.MULTILINE)
     if not m:
         raise ValueError(f"{skill_dir}/SKILL.md has no `name:` frontmatter")
-    return m.group(1).strip()
+    name = m.group(1).strip()
+    if not _PLAIN_NAME.fullmatch(name):
+        raise ValueError(
+            f"{skill_dir}/SKILL.md has the name {name!r}: use 1 to 64 letters, digits, "
+            "hyphens and underscores, starting with a letter or digit"
+        )
+    return name
 
 
 def _stage_plugin(root: Path, label: str, skills: dict[str, Path]) -> ArmSpec:
@@ -244,20 +256,57 @@ def run_ratify(
     )
 
 
+def _is_within(inner: Path, outer: Path) -> bool:
+    """Is ``inner`` the folder ``outer`` or under it, whatever links or spelling led there?"""
+    inner = inner.resolve()
+    return outer.exists() and any(p.exists() and p.samefile(outer) for p in (inner, *inner.parents))
+
+
+def freeze_target(candidate_skill: str | Path, skills_root: str | Path) -> Path:
+    """The folder the freeze would replace, or ``ValueError`` if replacing it could lose a skill.
+
+    Touches nothing, so a caller can ask before it pays for the runs.
+    """
+    candidate_skill, skills_root = Path(candidate_skill), Path(skills_root)
+    dest = skills_root / skill_name_of(candidate_skill)
+    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
+        raise ValueError(f"{dest} is a link or a file, not a skill folder: move it away first")
+    if _is_within(candidate_skill, dest):
+        raise ValueError(f"{candidate_skill} is the installed skill {dest}, or is inside it")
+    if _is_within(skills_root, candidate_skill):
+        raise ValueError(f"{candidate_skill} contains the skills folder {skills_root}")
+    return dest
+
+
 def apply_ratification(
     candidate_skill: str | Path, *, skills_root: str | Path = Path(".claude/skills")
 ) -> Path:
     """Freeze the candidate: copy it under ``skills_root/<name>``, replacing any same-named skill.
 
     The opt-in freeze of propose → ratify → freeze — performed only on a clean ratify with a
-    confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034). Replacing an existing
-    skill is the point for a deepened one; `.claude/skills/` is git-tracked, so the swap is recoverable.
+    confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034).
+
+    The copy is finished in a scratch folder beside the target, then swapped in by rename. The old
+    skill is deleted last, so a copy or a swap that fails leaves it in place.
     """
-    candidate_skill = Path(candidate_skill)
-    dest = Path(skills_root) / skill_name_of(candidate_skill)
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(candidate_skill, dest)
+    dest = freeze_target(candidate_skill, skills_root)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=".ratify-", dir=dest.parent))
+    new, old = scratch / "new", scratch / "old"
+    try:
+        shutil.copytree(candidate_skill, new)
+        if dest.exists():
+            dest.rename(old)
+        new.rename(dest)
+    except BaseException:
+        if old.exists() and new.exists():  # the swap stopped halfway
+            try:
+                old.rename(dest)
+            except OSError as exc:
+                raise OSError(f"{dest} could not be put back; the old skill is in {old}") from exc
+        shutil.rmtree(scratch, ignore_errors=True)
+        raise
+    shutil.rmtree(scratch, ignore_errors=True)
     return dest
 
 
