@@ -109,8 +109,10 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 > attach citations and soften or delete a flagged claim, and nothing else. So the draft is read as a
 > form whose flagged claims are its only blanks. An answer that is used still holds every heading,
 > table, code block and unflagged sentence of the draft, in order, and every claim that was cited
-> still is. Text differs only where a flagged claim stood, and only as prose. Citations, spacing,
-> emphasis and list markers may change. A draft that made claims still makes one. The check
+> still is. Text differs only where a flagged claim stood, and only as prose. An unflagged piece that
+> ends its line in the draft still ends a line in the answer, so a repair cannot alter the end of a
+> heading, table row, or unflagged line before a flagged claim. Citations, spacing, asterisk emphasis
+> (`*`, not `_`), and list markers may change. A draft that made claims still makes one. The check
 > guarantees only that unflagged parts stay intact and edits stay where flagged claims stood, so the
 > draft is kept as well. A phrase list or a length threshold was rejected: it would name some bad
 > answers, not define a good one.
@@ -120,16 +122,22 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 > backticks and nothing else. `# research(2026-12): CommonMark 0.31.2, 4.5 Fenced code blocks,
 > https://spec.commonmark.org/0.31.2/#fenced-code-blocks`
 >
-> *No repair loses the draft.* It is on disk before the step starts. An error or an unused answer
-> spends its pass, and the CLI says why. When a repair is used, the draft stays beside the note as
-> `draft.md` and the output names it. The MCP tool then keeps its temporary folder.
+> *No repair loses the draft.* It is written on disk before the step starts, and the final outputs
+> write to sibling temporary files before replacing the targets so a full disk keeps the draft.
+> Before repair or entailment runs, `citations.json` marks the draft `unchecked` (`ok: false`) until
+> the final write replaces it, so a run interrupted before its check completes fails `governance`,
+> shows "not checked" in `report`, and is refused by `require_finished`. An error or an unused
+> answer spends its pass, and the CLI says why. When a repair is used, the draft stays beside the
+> note as `draft.md` and the output names it. The MCP tool then keeps its temporary folder.
 >
 > *A run that stops early keeps its text.* What the agent had written is saved, not repaired, and
 > marked `incomplete` in `citations.json`, which fails the gate. That covers an error, Ctrl-C and a
-> cancelled call. Nothing scores such a run or learns from it, because its scores would measure the
-> failure. `require_finished` is the one check, and every loader behind `eval`, `rubric`, `distil`,
-> `reflect`, `compare`, `ratify` and `profiles --validate` calls it. With no text at all, the error
-> is raised as before.
+> cancelled call. When multiple finished results arrive, the note is the last finished result holding
+> a citation, or else the last non-empty one; cost and usage recorded on an earlier result are kept
+> when a later result omits them. Nothing scores an `incomplete` or `unchecked` run or learns from
+> it, because its scores would measure the failure. `require_finished` is the one check, and every
+> loader behind `eval`, `rubric`, `distil`, `reflect`, `compare`, `ratify` and `profiles --validate`
+> calls it. With no text at all, the error is raised as before.
 > `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError;
 > a control timeout raises a plain Exception (claude-agent-sdk 0.2.195, _errors.py, query.py).`
 
