@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import json
-import secrets
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from ariadne.profiles import Profile  # noqa: TC001
-from ariadne.provenance.citations import CitationReport, CoverageStats  # noqa: TC001
+from ariadne.provenance.citations import CitationReport, CoverageStats
 from ariadne.provenance.governance import GovernanceReport  # noqa: TC001
-from ariadne.provenance.ledger import ProvenanceLedger  # noqa: TC001
+from ariadne.provenance.ledger import ProvenanceLedger, write_atomic as _write_atomic
 from ariadne.provenance.tradecraft import TradecraftReport  # noqa: TC001
 
 
@@ -37,18 +37,6 @@ def _coverage_payload(
     }
 
 
-def _write_atomic(path: Path, content: str) -> None:
-    """Write ``content`` to a temp file in the same folder, then replace ``path``."""
-    tmp = path.parent / f".{path.name}.{secrets.token_hex(4)}.tmp"
-    try:
-        with tmp.open("x", encoding="utf-8") as fh:
-            fh.write(content)
-        tmp.replace(path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
 def write_outputs(
     out_dir: str | Path,
     *,
@@ -71,12 +59,20 @@ def write_outputs(
     coverage gain (ADR-0023)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_atomic(out_dir / "note.md", note)
-    ledger.write_jsonl(out_dir / "provenance.jsonl")
-    payload = {"entity": entity, **asdict(report)}
+    cit_payload: dict[str, Any] = {"entity": entity, **asdict(report)}
     if coverage_after is not None:
-        payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
-    _write_atomic(out_dir / "citations.json", json.dumps(payload, indent=2))
+        cit_payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
+    cit_path = out_dir / "citations.json"
+    if report.unchecked or report.incomplete:
+        _write_atomic(cit_path, json.dumps(cit_payload, indent=2))
+        _write_atomic(out_dir / "note.md", note)
+        _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
+    else:
+        _write_atomic(out_dir / "note.md", note)
+        if not cit_path.exists():
+            unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+            _write_atomic(cit_path, json.dumps({"entity": entity, **asdict(unchecked)}, indent=2))
+        _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
     if tradecraft is not None:
         _write_atomic(out_dir / "tradecraft.json", json.dumps(asdict(tradecraft), indent=2))
     if governance is not None:
@@ -101,3 +97,5 @@ def write_outputs(
                 egress=profile.egress,
             ).to_payload()
         _write_atomic(out_dir / "governance.json", json.dumps(payload, indent=2))
+    if not (report.unchecked or report.incomplete):
+        _write_atomic(cit_path, json.dumps(cit_payload, indent=2))

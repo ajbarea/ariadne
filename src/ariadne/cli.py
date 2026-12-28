@@ -901,7 +901,15 @@ def _run_governance(workup_dir: str) -> int:
     if not ledger_path.exists():
         print(f"No provenance.jsonl in {workup_dir!r} — nothing to audit.", file=sys.stderr)
         return 2
-    report = audit_read_only(ProvenanceLedger.read_jsonl(ledger_path))
+    try:
+        entries = ProvenanceLedger.read_jsonl(ledger_path)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        print(
+            f"GOVERNANCE FAILED — {workup_dir}: cut-off evidence row in {ledger_path.name} ({exc}).",
+            file=sys.stderr,
+        )
+        return 2
+    report = audit_read_only(entries)
     verdict = _load_unified_verdict(Path(workup_dir), report)
 
     if verdict is not None:
@@ -1234,7 +1242,11 @@ def _save_draft(
         report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
     else:
         report = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
-    write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+    try:
+        write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+    except BaseException:
+        print(f"Saving the draft failed; any written files are in {out_dir}", file=sys.stderr)
+        raise
 
 
 async def run_workup(
@@ -1334,7 +1346,11 @@ async def run_workup(
             for reason in outcome.unused:
                 print(f"Citation repair pass not used: {reason}", file=sys.stderr)
             if outcome.note != note:  # the check compares structure, not meaning: keep both
-                (out_dir / DRAFT_NAME).write_text(note, encoding="utf-8")
+                try:
+                    (out_dir / DRAFT_NAME).write_text(note, encoding="utf-8")
+                except BaseException:
+                    print(f"Saving the draft failed; the run is in {out_dir}", file=sys.stderr)
+                    raise
                 print(f"Citation repair changed the note; the draft is in {out_dir / DRAFT_NAME}")
             note, report = outcome.note, outcome.report
             coverage_before = outcome.coverage_before

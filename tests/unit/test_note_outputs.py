@@ -214,3 +214,121 @@ def test_write_outputs_keeps_existing_note_when_disk_is_full(tmp_path, monkeypat
 
     assert note_path.read_text(encoding="utf-8") == draft
     assert [p.name for p in tmp_path.iterdir()] == ["note.md"]
+
+
+def test_write_outputs_keeps_existing_provenance_when_disk_is_full(tmp_path, monkeypatch) -> None:
+    import errno
+    from pathlib import Path
+
+    import pytest
+
+    led = ProvenanceLedger()
+    led.record("mcp__neo4j__read_neo4j_cypher", {"query": "Q"}, "r")
+    existing = '{"id": "g0"}\n'
+    prov_path = tmp_path / "provenance.jsonl"
+    prov_path.write_text(existing, encoding="utf-8")
+    report = validate_citations("Finding [cite:g1].", led)
+
+    real_open = Path.open
+
+    class _FullDisk:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def write(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return self._inner.__exit__(*args)
+
+    def failing_open(self, mode="r", *args, **kwargs):
+        fh = real_open(self, mode, *args, **kwargs)
+        if "provenance.jsonl" in self.name and any(m in mode for m in ("w", "x")):
+            return _FullDisk(fh)
+        return fh
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    with pytest.raises(OSError, match="No space left on device"):
+        write_outputs(
+            tmp_path, entity="Alpha", note="Finding [cite:g1].", ledger=led, report=report
+        )
+
+    assert prov_path.read_text(encoding="utf-8") == existing
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_write_outputs_stopped_during_draft_save_leaves_run_refused(tmp_path, monkeypatch) -> None:
+    import errno
+    from pathlib import Path
+
+    import pytest
+
+    from ariadne.cli import _run_governance
+    from ariadne.provenance.citations import CitationReport
+    from ariadne.runs import IncompleteRun, require_finished
+
+    led = ProvenanceLedger()
+    led.record("mcp__neo4j__read_neo4j_cypher", {"query": "Q"}, "r")
+    unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+
+    real_open = Path.open
+
+    def failing_open(self, mode="r", *args, **kwargs):
+        if "provenance.jsonl" in self.name and any(m in mode for m in ("w", "x")):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    with pytest.raises(OSError, match="No space left on device"):
+        write_outputs(
+            tmp_path, entity="Alpha", note="Draft [cite:g1].", ledger=led, report=unchecked
+        )
+
+    assert (tmp_path / "citations.json").is_file()
+    with pytest.raises(IncompleteRun):
+        require_finished(tmp_path)
+    assert _run_governance(str(tmp_path)) != 0
+
+
+def test_write_outputs_stopped_during_final_write_keeps_unchecked_citations(
+    tmp_path, monkeypatch
+) -> None:
+    import errno
+    from pathlib import Path
+
+    import pytest
+
+    from ariadne.cli import _run_governance
+    from ariadne.provenance.citations import CitationReport
+    from ariadne.runs import IncompleteRun, require_finished
+
+    led = ProvenanceLedger()
+    led.record("mcp__neo4j__read_neo4j_cypher", {"query": "Q"}, "r")
+    unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+    write_outputs(tmp_path, entity="Alpha", note="Draft [cite:g1].", ledger=led, report=unchecked)
+
+    real_open = Path.open
+
+    def failing_open(self, mode="r", *args, **kwargs):
+        if "tradecraft.json" in self.name and any(m in mode for m in ("w", "x")):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    report = validate_citations("Final [cite:g1].", led)
+    with pytest.raises(OSError, match="No space left on device"):
+        write_outputs(
+            tmp_path,
+            entity="Alpha",
+            note="Final [cite:g1].",
+            ledger=led,
+            report=report,
+            tradecraft=lint_estimative_language("Final [cite:g1]."),
+        )
+
+    with pytest.raises(IncompleteRun):
+        require_finished(tmp_path)
+    assert _run_governance(str(tmp_path)) == 1

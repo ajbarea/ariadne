@@ -518,3 +518,49 @@ async def test_a_late_result_without_cost_or_usage_keeps_the_recorded_ones(
     assert manifest["cost_usd"] == 0.42
     assert manifest["usage"] == {"input_tokens": 100}
     assert manifest["model"] == "claude-sonnet-4-6"
+
+
+async def test_first_save_failure_prints_the_run_folder(tmp_path, monkeypatch, capsys) -> None:
+    import errno
+
+    real_open = Path.open
+
+    def failing_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if "provenance.jsonl" in self.name and any(m in mode for m in ("w", "x")):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(cli, "query", _stand_in([_result(_PART)]))
+    monkeypatch.setattr(Path, "open", failing_open)
+    with pytest.raises(OSError, match="No space left on device"):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (cit,) = tmp_path.rglob("citations.json")
+    assert str(cit.parent) in capsys.readouterr().err
+    with pytest.raises(IncompleteRun):
+        from ariadne.runs import require_finished
+
+        require_finished(cit.parent)
+    assert _run_governance(str(cit.parent)) != 0
+
+
+async def test_draft_md_write_failure_prints_the_run_folder(tmp_path, monkeypatch, capsys) -> None:
+    import errno
+
+    real_write_text = Path.write_text
+
+    def failing_write_text(self: Path, *args: Any, **kwargs: Any) -> int:
+        if self.name == "draft.md":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(cli, "query", _stand_in([_result(_DRAFT)], [_result(_OTHER)]))
+    monkeypatch.setattr(Path, "write_text", failing_write_text)
+    with pytest.raises(OSError, match="No space left on device"):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (note,) = tmp_path.rglob("note.md")
+    assert str(note.parent) in capsys.readouterr().err
+    with pytest.raises(IncompleteRun):
+        from ariadne.runs import require_finished
+
+        require_finished(note.parent)
+    assert _run_governance(str(note.parent)) == 1
