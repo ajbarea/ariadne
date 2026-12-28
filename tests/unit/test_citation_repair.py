@@ -339,6 +339,11 @@ def test_a_flagged_line_ending_in_emphasis_may_be_deleted(flagged: str) -> None:
     assert is_revision_of(draft, deleted) is True
 
 
+def test_a_repeated_cited_line_cannot_be_dropped() -> None:
+    draft = "Allen left [cite:g1].\nWren met Ina.\nAllen left [cite:g1].\n"
+    assert is_revision_of(draft, "Allen left [cite:g1].\n") is False
+
+
 # ── Inline code is not a code fence (CommonMark 0.31.2, 4.5 "Fenced code blocks") ──
 
 
