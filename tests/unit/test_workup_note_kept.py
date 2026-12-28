@@ -404,3 +404,13 @@ async def test_entailment_failure_keeps_the_note_on_disk(
         assert recorded["ok"] is False and recorded["incomplete"] is True
     else:
         assert not citations.exists()
+
+
+async def test_a_late_error_result_keeps_the_finished_note(tmp_path, monkeypatch) -> None:
+    turns = [_result(_PART), _result("API Error: 529 overloaded", is_error=True)]
+    code, note, citations = await _run(tmp_path, monkeypatch, turns)
+    assert code == 1
+    assert note == _PART
+    assert citations["uncited"] == []
+    assert citations["empty"] is False
+    assert citations["incomplete"] is False

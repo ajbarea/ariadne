@@ -1282,10 +1282,14 @@ async def run_workup(
                     skills_seen |= skill_invocations(message.content)
                 elif isinstance(message, ResultMessage):
                     had_error = message.is_error
-                    result_text = None if had_error else message.result
-                    result_cost = message.total_cost_usd
-                    result_usage = message.usage
-                    result_model_usage = message.model_usage
+                    if not message.is_error:
+                        result_text = message.result
+                    if message.total_cost_usd is not None:
+                        result_cost = message.total_cost_usd
+                    if message.usage is not None:
+                        result_usage = message.usage
+                    if message.model_usage is not None:
+                        result_model_usage = message.model_usage
         except BaseException as exc:
             # The text so far is paid for. A finished note is kept as it is; a partial one is kept
             # and marked. With no text there is nothing to keep, and the error is the whole story.
