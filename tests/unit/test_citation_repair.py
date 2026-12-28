@@ -325,6 +325,20 @@ def test_a_cited_claim_between_two_flagged_ones_must_stay() -> None:
     assert is_revision_of(draft, gone.replace("\n", "\nAllen left [cite:g1].\n", 1)) is True
 
 
+@pytest.mark.parametrize(
+    "flagged",
+    [
+        "**X is the hub.**",
+        "*X is the hub.*",
+        "Decisive finding under test: *X is the hub.*",
+    ],
+)
+def test_a_flagged_line_ending_in_emphasis_may_be_deleted(flagged: str) -> None:
+    draft = f"## Findings\n{flagged}\nY is cited [cite:g1].\n"
+    deleted = "## Findings\nY is cited [cite:g1].\n"
+    assert is_revision_of(draft, deleted) is True
+
+
 # ── Inline code is not a code fence (CommonMark 0.31.2, 4.5 "Fenced code blocks") ──
 
 

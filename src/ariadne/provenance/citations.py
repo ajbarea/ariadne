@@ -349,14 +349,14 @@ def _plain_text(note: str, *, cut: bool = False) -> list[str]:
             pieces[-1] += "\n" + _LINE_MARKS[kind]
             pieces[-1] += raw.strip() if kind == "code" else _plain(line)
         else:
-            judged = [(s, cut and covered is False) for s, covered in _judge(*_segment(raw))]
-            if not all(blank for _, blank in judged):
+            kept = [(_plain(s), cut and covered is False) for s, covered in _judge(*_segment(raw))]
+            if any(text and not blank for text, blank in kept):
                 pieces[-1] += "\n"
-            for sentence, blank in judged:
+            for text, blank in kept:
                 if blank:
                     pieces.append("")
                 else:
-                    pieces[-1] += _plain(sentence)
+                    pieces[-1] += text
     return pieces
 
 
