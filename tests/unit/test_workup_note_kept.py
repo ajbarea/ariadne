@@ -474,3 +474,30 @@ async def test_a_second_finished_result_does_not_overwrite_the_note(
     turns = [_result(r) for r in results]
     _, note, _ = await _run(tmp_path, monkeypatch, turns, [_result(expected)], [_result(expected)])
     assert note == expected
+
+
+async def test_a_late_result_without_cost_or_usage_keeps_the_recorded_ones(
+    tmp_path, monkeypatch
+) -> None:
+    first = ResultMessage(
+        subtype="success",
+        duration_ms=1,
+        duration_api_ms=1,
+        is_error=False,
+        num_turns=1,
+        session_id="s",
+        result=_PART,
+        total_cost_usd=0.42,
+        usage={"input_tokens": 100},
+        model_usage={"claude-sonnet-4-6": {"input_tokens": 100}},
+    )
+    late_error = _result("API Error: 529 overloaded", is_error=True)
+    await _run(tmp_path, monkeypatch, [first, late_error])
+    manifest = json.loads(
+        (tmp_path / "synthetic" / "halberd" / "latest" / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert manifest["cost_usd"] == 0.42
+    assert manifest["usage"] == {"input_tokens": 100}
+    assert manifest["model"] == "claude-sonnet-4-6"
