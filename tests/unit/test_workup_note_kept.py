@@ -416,20 +416,22 @@ async def test_the_reason_a_repair_failed_is_printed(tmp_path, monkeypatch, caps
     ],
     ids=["no-repair", "stopped-run"],
 )
+@pytest.mark.parametrize("exc", [RuntimeError("entails failed"), KeyboardInterrupt()])
 async def test_entailment_failure_keeps_the_note_on_disk(
-    tmp_path, monkeypatch, turns, repair, expect_incomplete
+    tmp_path, monkeypatch, capsys, turns, repair, expect_incomplete, exc
 ) -> None:
     class BrokenVerifier:
         def entails(self, claim: str, evidence: str) -> bool:
-            raise RuntimeError("entails failed")
+            raise exc
 
     monkeypatch.setattr(cli, "query", _stand_in(turns))
     monkeypatch.setattr("ariadne.provenance.entailment.HHEMVerifier", BrokenVerifier)
-    with pytest.raises(RuntimeError, match="entails failed"):
+    with pytest.raises(type(exc)):
         await cli.run_workup("Halberd", str(tmp_path), {}, repair=repair, with_entail=True)
     (note,) = tmp_path.rglob("note.md")
     assert note.read_text(encoding="utf-8") == _PART
     assert (note.parent / "provenance.jsonl").is_file()
+    assert str(note.parent) in capsys.readouterr().err
     citations = note.parent / "citations.json"
     recorded = json.loads(citations.read_text(encoding="utf-8"))
     assert recorded["ok"] is False

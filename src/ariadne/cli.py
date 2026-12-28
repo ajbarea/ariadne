@@ -1341,7 +1341,13 @@ async def run_workup(
             coverage_after = outcome.coverage_after
             repair_passes = outcome.passes_run
         else:
-            report = validate_citations(note, ledger, verifier=verifier)
+            try:
+                report = validate_citations(note, ledger, verifier=verifier)
+            except BaseException:
+                print(
+                    f"Citation check was interrupted; the note is in {out_dir}", file=sys.stderr
+                )
+                raise
             if incomplete:
                 report = replace(report, ok=False, incomplete=True)
             coverage_before = None
@@ -1361,27 +1367,31 @@ async def run_workup(
             profile=prof,
         )
         trace_hex = current_trace_hex()
-        write_outputs(
-            out_dir,
-            entity=entity,
-            note=note,
-            ledger=ledger,
-            report=report,
-            tradecraft=tradecraft,
-            governance=governance,
-            profile=prof,
-            coverage_before=coverage_before,
-            coverage_after=coverage_after,
-            repair_passes=repair_passes,
-        )
-        # Additive: persist the traversed entity neighborhood (for the report's
-        # network view) + render the self-contained interactive report alongside
-        # the existing artifacts (ADR-0017); never replaces note.md or the JSON.
-        from ariadne.graph.subgraph import write_subgraph
-        from ariadne.report.html import write_report
+        try:
+            write_outputs(
+                out_dir,
+                entity=entity,
+                note=note,
+                ledger=ledger,
+                report=report,
+                tradecraft=tradecraft,
+                governance=governance,
+                profile=prof,
+                coverage_before=coverage_before,
+                coverage_after=coverage_after,
+                repair_passes=repair_passes,
+            )
+            # Additive: persist the traversed entity neighborhood (for the report's
+            # network view) + render the self-contained interactive report alongside
+            # the existing artifacts (ADR-0017); never replaces note.md or the JSON.
+            from ariadne.graph.subgraph import write_subgraph
+            from ariadne.report.html import write_report
 
-        write_subgraph(out_dir, entity, os.environ)
-        write_report(out_dir)
+            write_subgraph(out_dir, entity, os.environ)
+            write_report(out_dir)
+        except BaseException:
+            print(f"Writing outputs was interrupted; the note is in {out_dir}", file=sys.stderr)
+            raise
 
     print(
         f"Wrote {out_dir}/note.md + report.html ({len(ledger.entries)} graph calls cited) "
