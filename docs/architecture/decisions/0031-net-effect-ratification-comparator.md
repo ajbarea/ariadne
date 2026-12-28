@@ -99,10 +99,14 @@ Adopt **option 4**, in `src/ariadne/learning/netcheck.py` + an `ariadne compare`
 >
 > *A drop inside the noise of three trials also rejects.* The ADRs do not set a noise band: this one
 > says trials are stochastic and defers the significance test, and ADR-0034 defers it again. So the
-> comparator takes the stricter reading, with no tolerance. The cost is a false reject: a harmless
-> skill can lose one trial to chance. That error is the cheap one, because nothing is frozen and
-> the pair can be run again with more trials. A tolerance would let a real loss of grounding
-> through unmeasured. A significance test, when it is built, is the way to relax this rule.
+> comparator takes the stricter reading, with no tolerance. The cost is a false reject: the rule
+> sometimes rejects a skill that is as good as the baseline. Suppose both sides are grounded in 90%
+> of runs, trials are independent, and any drop in the mean rejects. Then `grounded` alone rejects
+> an equal skill 20% of the time at 3 trials a side, 34% at 10 and 43% at 50. More trials do not
+> cure it: they make an exact tie rarer, so the rate climbs toward one half. Running again until a
+> pair passes would only weaken the rule. The error is accepted because it is the safe one: nothing
+> is frozen, and the old skill stays. A tolerance would let a real loss of grounding through
+> unmeasured. A significance test is the way to relax this rule, once it is built.
 >
 > *A hard limit that is no longer scored counts as lost.* `citation_coverage` is undefined, not zero,
 > for a note with no citable claim ([ADR-0023](0023-measuring-citation-coverage-gain.md)), and the

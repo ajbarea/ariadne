@@ -585,3 +585,17 @@ def test_apply_leaves_no_scratch_behind_a_read_only_folder(
     finally:
         if sub.exists():
             sub.chmod(0o755)
+
+
+@pytest.mark.parametrize("left", ["new", None], ids=["during-the-copy", "before-the-copy"])
+def test_a_folder_left_by_a_killed_copy_is_named(tmp_path: Path, left: str | None) -> None:
+    skills_root = tmp_path / "skills"
+    installed = _make_skill(skills_root, "entity-workup")
+    scratch = skills_root / ".ratify-abc"
+    (scratch / left if left else scratch).mkdir(parents=True)
+    cand = _make_skill(tmp_path / "proposed", "entity-workup")
+    with pytest.raises(ValueError, match="earlier apply stopped") as refusal:
+        apply_ratification(cand, skills_root=skills_root)
+    assert str(scratch) in str(refusal.value)
+    assert "delete" in str(refusal.value)
+    assert scratch.is_dir() and (installed / "SKILL.md").is_file()

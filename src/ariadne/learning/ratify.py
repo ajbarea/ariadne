@@ -288,6 +288,12 @@ def freeze_target(candidate_skill: str | Path, skills_root: str | Path) -> Path:
             f"{skills_root / old.name.removeprefix('old-')} is missing or wrong, move the old "
             f"skill there. Then delete {old.parent}"
         )
+    left = next(iter(sorted(skills_root.glob(".ratify-*"))), None)
+    if left is not None:
+        raise ValueError(
+            f"an earlier apply stopped and left {left}. It holds no installed skill: delete it, "
+            f"then apply again"
+        )
     if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
         raise ValueError(f"{dest} is a link or a file, not a skill folder: move it away first")
     if _is_within(candidate_skill, dest):

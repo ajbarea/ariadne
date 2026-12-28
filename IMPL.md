@@ -10,7 +10,7 @@ Branch fix/ratify-and-empty-notes: `ratify --apply` cannot lose a skill (#108), 
 `grounded` or `citation_coverage` rejects, as does losing the score (#110, ADR-0031). `distil` no
 longer overwrites a folder. Verify: `uv run pytest tests/unit/test_ratify.py
 tests/unit/test_cli_ratify.py tests/unit/test_netcheck.py tests/unit/test_cli_distil.py`. The first
-review's findings are fixed. Next: a second review of the PR, then merge.
+two reviews' findings are fixed. Next: a check of the last changes, then merge.
 
 Branch feat/shared-logger-654: the CLI and the MCP server log through techne's shared logger
 (ajbarea/techne#654).
