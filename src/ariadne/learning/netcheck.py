@@ -18,7 +18,7 @@ import json
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
-from ariadne.learning.runs import fmt_score, is_incomplete
+from ariadne.learning.runs import fmt_score
 
 if TYPE_CHECKING:
     from ariadne.learning.runs import RunArtifacts
@@ -122,8 +122,6 @@ def compare(baselines: list[RunArtifacts], candidates: list[RunArtifacts]) -> Ne
     for r in [*baselines, *candidates]:
         if not r.eval_scores:
             raise IncomparableRuns(f"run {r.run_dir} has no eval.json — score it first")
-        if is_incomplete(r):
-            raise IncomparableRuns(f"run {r.run_dir} stopped before its note was finished")
     fixtures = {_fixture(r) for r in [*baselines, *candidates]}
     if len(fixtures) > 1:
         raise IncomparableRuns(

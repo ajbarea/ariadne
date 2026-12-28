@@ -35,6 +35,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
+from ariadne.runs import require_finished
+
 
 @dataclass(frozen=True)
 class RubricDimension:
@@ -187,6 +189,7 @@ def score_note_dir(
     samples: int = 1,
 ) -> RubricReport:
     """Read ``note.md`` from a workup dir and score it."""
+    require_finished(out_dir)
     note = (Path(out_dir) / "note.md").read_text(encoding="utf-8")
     return score_note(note, judge, rubric, samples=samples)
 

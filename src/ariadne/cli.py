@@ -62,6 +62,7 @@ from ariadne.provenance.tradecraft import lint_estimative_language
 from ariadne.relational.postgres_server import RELATIONAL_TOOLS, postgres_stdio_config
 from ariadne.report.note import write_outputs
 from ariadne.runs import (
+    IncompleteRun,
     build_workup_manifest,
     current_trace_hex,
     merge_scores,
@@ -639,9 +640,6 @@ def _make_ratify_runner(*, with_sql: bool, with_semantic: bool):
     shared root would have later trials clobber the pointer). Loads the arm's skills from its staged
     plugin dir — the with/without-candidate toggle (ADR-0034). Gated: real workups cost API + stores.
     """
-    from ariadne.learning.netcheck import IncomparableRuns
-    from ariadne.learning.runs import is_incomplete, load_run
-
     seq = {"i": 0}
 
     def runner(*, arm, entity: str, dataset: str, env: dict[str, str], out_root: Path) -> Path:
@@ -658,17 +656,15 @@ def _make_ratify_runner(*, with_sql: bool, with_semantic: bool):
                 skills_plugin=arm.plugin_path,
             )
         )
-        run = trial_root / dataset / slug(entity) / "latest"
-        if is_incomplete(load_run(run)):  # stop here: the trials left would be paid for nothing
-            raise IncomparableRuns(f"trial {run} stopped before its note was finished")
-        return run
+        return trial_root / dataset / slug(entity) / "latest"
 
     return runner
 
 
 def _make_ratify_scorer():
     """The live scorer: score a trial against the planted-needle fixture, persisting its eval.json
-    (the same eval `ariadne eval` runs — the single scorer; `compare` only reads the output)."""
+    (the same eval `ariadne eval` runs — the single scorer; `compare` only reads the output).
+    An incomplete trial raises here, before the next trial is paid for."""
     from ariadne.evaluation.needle import FIXTURES, score_workup_dir
 
     def scorer(run_dir, fixture: str) -> None:
@@ -957,6 +953,7 @@ def _validate_profile(
         print(f"No validation case registered for dataset {dataset!r}.", file=sys.stderr)
         return 2
     run = runner or run_workup
+    print("Each attempt is scored, then its folder is deleted.", file=sys.stderr)
     all_pass = True
     for ds, entity, fixture in cases:
         grounded = False
@@ -977,6 +974,8 @@ def _validate_profile(
                     grounded = True
                     print(f"  {ds:<10} PASS (attempt {attempt}/{attempts}) — {detail}")
                     break
+            except IncompleteRun as exc:
+                detail = str(exc)
             finally:
                 shutil.rmtree(out_root, ignore_errors=True)
         if not grounded:
@@ -1168,6 +1167,9 @@ def workup_exit_code(
     return 0
 
 
+DRAFT_NAME = "draft.md"  # the note as the agent wrote it, kept when a repair replaced it
+
+
 def _save_draft(out_dir: Path, note: str, ledger: ProvenanceLedger) -> None:
     """Put the draft and its evidence on disk before the repair step, which may be interrupted."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1238,10 +1240,19 @@ async def run_workup(
                     result_cost = message.total_cost_usd
                     result_usage = message.usage
                     result_model_usage = message.model_usage
-        except Exception as exc:
+        except BaseException as exc:
             # The text so far is paid for. A finished note is kept as it is; a partial one is kept
             # and marked. With no text there is nothing to keep, and the error is the whole story.
             if result_text is None and not note_parts:
+                raise
+            if not isinstance(exc, Exception):  # Ctrl-C or a cancelled call: save, then stop
+                note = (result_text or "\n".join(note_parts)).strip()
+                if result_text is not None:
+                    _save_draft(out_dir, note, ledger)
+                else:
+                    report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
+                    write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+                print(f"The run was interrupted; its text is in {out_dir}", file=sys.stderr)
                 raise
             had_error = True
             print(f"agent run failed: {exc}", file=sys.stderr)
@@ -1260,6 +1271,9 @@ async def run_workup(
                 raise
             for reason in outcome.unused:
                 print(f"Citation repair pass not used: {reason}", file=sys.stderr)
+            if outcome.note != note:  # the check compares structure, not meaning: keep both
+                (out_dir / DRAFT_NAME).write_text(note, encoding="utf-8")
+                print(f"Citation repair changed the note; the draft is in {out_dir / DRAFT_NAME}")
             note, report = outcome.note, outcome.report
             coverage_before = outcome.coverage_before
             coverage_after = outcome.coverage_after
@@ -1398,7 +1412,12 @@ def _logged(args: argparse.Namespace) -> int:
     """
     asked = {k: getattr(args, k) for k in ("dataset", "profile", "workup_dir") if hasattr(args, k)}
     with applog.unit(log, "command.ended", command=args.command, **asked) as facts:
-        facts["exit_code"] = code = _dispatch(args)
+        try:
+            code = _dispatch(args)
+        except IncompleteRun as exc:
+            print(f"Cannot {args.command}: {exc}", file=sys.stderr)
+            code = 2
+        facts["exit_code"] = code
     return code
 
 

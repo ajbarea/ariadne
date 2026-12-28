@@ -33,6 +33,7 @@ from ariadne.evaluation._text import all_present, fraction_present, traversal_te
 from ariadne.evaluation.utilization import context_utilization
 from ariadne.provenance.citations import citation_coverage
 from ariadne.provenance.ledger import ProvenanceLedger
+from ariadne.runs import require_finished
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ def score_workup(note: str, ledger_entries: list[dict], fixture: NeedleFixture) 
 
 def score_workup_dir(out_dir: str | Path, fixture: NeedleFixture) -> EvalReport:
     """Read ``note.md`` + ``provenance.jsonl`` from ``out_dir`` and score them."""
+    require_finished(out_dir)
     out_dir = Path(out_dir)
     note = (out_dir / "note.md").read_text(encoding="utf-8")
     entries = ProvenanceLedger.read_jsonl(out_dir / "provenance.jsonl")

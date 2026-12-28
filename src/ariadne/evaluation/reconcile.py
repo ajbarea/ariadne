@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ariadne.evaluation._text import all_present, any_present, statement_text
+from ariadne.runs import require_finished
 
 # Default cue vocabularies. Corroboration = stores independently agree; conflict
 # = stores disagree and the note must say so rather than silently pick one.
@@ -149,6 +150,7 @@ def score_reconciliation_dir(
     out_dir: str | Path, fixture: ReconciliationFixture
 ) -> ReconciliationReport:
     """Read ``note.md`` + ``provenance.jsonl`` from a workup dir and score them."""
+    require_finished(out_dir)
     out_dir = Path(out_dir)
     note = (out_dir / "note.md").read_text(encoding="utf-8")
     lines = (out_dir / "provenance.jsonl").read_text(encoding="utf-8").splitlines()

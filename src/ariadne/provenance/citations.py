@@ -132,8 +132,8 @@ def is_empty_note(note: str) -> bool:
     """Has the note no text at all outside headings, code-fence markers and citations?"""
     return not any(
         any(c.isalnum() for c in _CITE_RE.sub("", line))
-        for line in note.splitlines()
-        if not _HEADER_RE.match(line) and not line.strip().startswith("```")
+        for kind, line in _iter_lines(note, ())
+        if kind not in ("header", "fence")
     )
 
 
@@ -145,22 +145,37 @@ def extract_citations(note: str) -> list[str]:
     return list(seen)
 
 
+# research(2026-12): a fence is three or more backticks, and the info string after it "may not
+# contain any backtick characters", else inline code would open a block; the closing fence is at
+# least as long and has no info string (CommonMark 0.31.2, 4.5,
+# https://spec.commonmark.org/0.31.2/#fenced-code-blocks)
+_FENCE_RE = re.compile(r"(`{3,})([^`]*)")
+
+
 def _iter_lines(note: str, exempt_keywords: tuple[str, ...]) -> Iterator[tuple[str, str]]:
     """Yield ``(kind, line)`` for each line that is not blank.
 
     ``kind`` is ``fence`` (a code-fence marker), ``code``, ``header``, ``exempt`` (a line in an
     exempt section), ``table`` or ``prose``. Only prose can carry claims.
+
+    A fence follows CommonMark, except that it may be indented by any amount, because in a list the
+    indent counts from the item's text, and that a tilde fence is read as prose, so its claims are
+    still checked.
     """
     in_exempt = False
-    in_code = False
+    opened = ""  # the backticks that opened the code block we are in
     for raw in note.splitlines():
         stripped = raw.strip()
-        if stripped.startswith("```"):
-            in_code = not in_code
+        fence = _FENCE_RE.fullmatch(stripped)
+        if fence and not opened:
+            opened = fence[1]
+            yield "fence", raw
+        elif fence and len(fence[1]) >= len(opened) and not fence[2]:
+            opened = ""
             yield "fence", raw
         elif not stripped:
             continue
-        elif in_code:
+        elif opened:
             yield "code", raw
         elif header := _HEADER_RE.match(raw):
             in_exempt = any(k in header.group(1).lower() for k in exempt_keywords)
@@ -314,18 +329,25 @@ def _plain(text: str) -> str:
     return re.sub(r"[\s*]+", "", _CITE_RE.sub("", text))
 
 
+# What starts a line of each kind but prose in ``_plain_text``: a Unicode noncharacter, which text
+# does not hold, so a sentence that starts with a backtick, a "#" or a "|" is still a sentence.
+_LINE_MARKS = {
+    kind: chr(0xFDD0 + i) for i, kind in enumerate(("fence", "code", "header", "exempt", "table"))
+}
+
+
 def _plain_text(note: str, *, cut: bool = False) -> list[str]:
     """The note's plain text in one piece, or with ``cut``, in pieces split at each uncited claim.
 
-    Each line starts with a newline, and a code line also with a backtick, so text that moves into
-    a heading, a table or a code fence no longer matches.
+    Each line starts with a newline and the mark of its kind, so text that moves into a heading, a
+    table or a code block no longer matches.
     """
     pieces = [""]
     for kind, raw in _iter_lines(note, _EXEMPT_SECTION_KEYWORDS):
-        if kind == "code":
-            pieces[-1] += f"\n`{raw.strip()}"
-        elif kind != "prose":
-            pieces[-1] += "\n" + _plain(_BULLET_RE.sub("", raw) if kind == "exempt" else raw)
+        if kind != "prose":
+            line = _BULLET_RE.sub("", raw) if kind == "exempt" else raw
+            pieces[-1] += "\n" + _LINE_MARKS[kind]
+            pieces[-1] += raw.strip() if kind == "code" else _plain(line)
         else:
             judged = [(s, cut and covered is False) for s, covered in _judge(*_segment(raw))]
             if not all(blank for _, blank in judged):
@@ -354,12 +376,10 @@ def is_revision_of(draft: str, revised: str) -> bool:
 
     A repair may add or change citations, and may reword or delete an uncited claim. So the draft
     is a form whose uncited claims are its only blanks: everything else must be there, in order,
-    with nothing added around it, and a claim that was cited must still be. A blank may hold prose
-    only, not a heading, a table or code, where a claim is not checked. A draft that made claims
+    and a claim that was cited must still be. A blank takes prose only. A draft that made claims
     must still make one.
 
-    What fills a blank is not judged here: new prose passes, and so does a citation that does not
-    fit its claim. The gate and the entailment check judge those.
+    This compares structure, not meaning, so the caller keeps the draft (``run_workup``).
     """
     covered, uncited = _claims(draft)
     now_covered, now_uncited = _claims(revised)
@@ -386,7 +406,7 @@ def is_revision_of(draft: str, revised: str) -> bool:
     if end < at or not text.endswith(last):
         return False
     blanks.append(text[at:end])
-    return not any(mark in blank for blank in blanks for mark in ("\n`", "\n#", "\n|"))
+    return not any(mark in blank for blank in blanks for mark in _LINE_MARKS.values())
 
 
 def validate_citations(

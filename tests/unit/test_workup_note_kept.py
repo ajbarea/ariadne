@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from claude_agent_sdk import AssistantMessage, ProcessError, ResultMessage, TextBlock
 
 from ariadne import cli
 from ariadne.cli import _run_governance
-from ariadne.learning.netcheck import IncomparableRuns, compare
-from ariadne.learning.ratify import ArmSpec
+from ariadne.evaluation.needle import FIXTURES, score_workup_dir
+from ariadne.evaluation.reconcile import RECON_FIXTURES, score_reconciliation_dir
+from ariadne.evaluation.rubric import score_note_dir
 from ariadne.learning.runs import load_run
 from ariadne.mcp_server import run_workup_tool
+from ariadne.runs import IncompleteRun
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from ariadne.evaluation.rubric import AnalyticJudge
 
 _DRAFT = "## ACH\nH1 is favored."
 
@@ -158,9 +161,6 @@ async def test_a_run_that_stops_early_saves_its_text_as_incomplete(
     run = tmp_path / "synthetic" / "halberd" / "latest"
     assert _run_governance(str(run)) == 1  # the offline gate agrees
     assert '"incomplete": true' in (run / "report.html").read_text(encoding="utf-8")
-    with pytest.raises(IncomparableRuns, match="stopped"):
-        (run / "eval.json").write_text('{"fixture": "halberd", "grounded": true}', encoding="utf-8")
-        compare([load_run(run)], [load_run(run)])
 
 
 async def test_a_run_that_fails_with_no_text_still_raises(tmp_path, monkeypatch) -> None:
@@ -179,13 +179,195 @@ async def test_the_mcp_tool_names_an_unfinished_note(monkeypatch) -> None:
     assert note == _PART
 
 
+def _incomplete_run(folder: Path) -> Path:
+    """A run that stopped early and was scored as grounded all the same."""
+    folder.mkdir(parents=True)
+    (folder / "note.md").write_text(_PART, encoding="utf-8")
+    (folder / "provenance.jsonl").write_text("", encoding="utf-8")
+    (folder / "eval.json").write_text('{"fixture": "halberd", "grounded": true}', encoding="utf-8")
+    (folder / "citations.json").write_text('{"ok": false, "incomplete": true}', encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["eval", "RUN"],
+        ["eval", "RUN", "--reconcile", "synthetic"],
+        ["rubric", "RUN"],
+        ["distil", "RUN", "--out", "OUT"],
+        ["reflect", "RUN", "--out", "OUT"],
+        ["compare", "--baseline", "RUN", "--candidate", "RUN"],
+    ],
+    ids=lambda c: " ".join(c),
+)
+def test_no_command_scores_or_learns_from_an_incomplete_run(
+    tmp_path, monkeypatch, capsys, command
+) -> None:
+    run = _incomplete_run(tmp_path / "run")
+    before = {f.name: f.read_bytes() for f in run.iterdir()}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "stand-in")
+    monkeypatch.setattr("ariadne.evaluation.judge.ClaudeAnalyticJudge", lambda: None)
+    paths = {"RUN": str(run), "OUT": str(tmp_path / "out")}
+    assert cli.main([paths.get(a, a) for a in command]) == 2
+    assert "stopped before its note was finished" in capsys.readouterr().err
+    assert {f.name: f.read_bytes() for f in run.iterdir()} == before
+    assert not (tmp_path / "out").exists()
+
+
+def test_each_loader_that_reads_a_run_refuses_an_incomplete_one(tmp_path) -> None:
+    run = _incomplete_run(tmp_path / "run")
+    for load in (
+        load_run,
+        lambda d: score_workup_dir(d, FIXTURES["halberd"]),
+        lambda d: score_reconciliation_dir(d, RECON_FIXTURES["synthetic"]),
+        lambda d: score_note_dir(d, cast("AnalyticJudge", None)),
+    ):
+        with pytest.raises(IncompleteRun):
+            load(run)
+
+
+def test_a_profile_does_not_pass_on_an_unfinished_note(monkeypatch, capsys) -> None:
+    async def runner(entity: str, out_root: str, env: Any, *, dataset: str, profile: str) -> int:
+        _incomplete_run(Path(out_root) / dataset / "halberd" / "latest")
+        return 1
+
+    code = cli._validate_profile("default", env={}, dataset="synthetic", attempts=2, runner=runner)
+    assert code == 1
+    assert "stopped before its note was finished" in capsys.readouterr().err
+
+
 def test_ratify_stops_at_a_trial_that_did_not_finish(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(cli, "query", _stand_in([_said(_PART), ProcessError("exit")]))
     monkeypatch.setattr("ariadne.graph.subgraph.write_subgraph", lambda *_: None)
-    runner = cli._make_ratify_runner(with_sql=False, with_semantic=False)
-    arm = ArmSpec(label="baseline", plugin_path=tmp_path)
-    with pytest.raises(IncomparableRuns, match="stopped"):
-        runner(arm=arm, entity="Halberd", dataset="synthetic", env={}, out_root=tmp_path)
+    skill = tmp_path / "skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: s\ndescription: d\n---\n", encoding="utf-8")
+    env = {"ANTHROPIC_API_KEY": "stand-in"}
+    with pytest.raises(IncompleteRun, match="stopped"):
+        cli._run_ratify(
+            str(skill),
+            entity="Halberd",
+            out=str(tmp_path / "out"),
+            base_skills=[str(skill)],
+            env=env,
+        )
+    assert len(list((tmp_path / "out").rglob("citations.json"))) == 1  # no second trial is paid for
+
+
+# ── No paid text is lost: a used repair, an interrupt, the MCP tool's own folder ──
+
+_OTHER = "## ACH\nThe weather was fine [cite:g1]."
+
+
+async def test_a_used_repair_leaves_the_draft_beside_the_note(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    _, note, _ = await _run(tmp_path, monkeypatch, [_result(_DRAFT)], [_result(_OTHER)])
+    assert note == _OTHER
+    draft = tmp_path / "synthetic" / "halberd" / "latest" / "draft.md"
+    assert draft.read_text(encoding="utf-8") == _DRAFT
+    (kept,) = [p for p in tmp_path.rglob("draft.md") if "latest" not in p.parts]
+    assert str(kept) in capsys.readouterr().out
+
+
+async def test_an_unchanged_note_has_no_second_copy(tmp_path, monkeypatch) -> None:
+    await _run(tmp_path, monkeypatch, [_result(_DRAFT)], [_result("")], [_result("")])
+    assert not list(tmp_path.rglob("draft.md"))
+
+
+def _interrupted(stop: type[BaseException], *messages: Any) -> Any:
+    async def query(**_: Any) -> Any:
+        for message in messages:
+            yield message
+        raise stop
+
+    return query
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit, asyncio.CancelledError])
+async def test_an_interrupt_during_the_first_run_keeps_the_text(
+    tmp_path, monkeypatch, capsys, stop
+) -> None:
+    monkeypatch.setattr(cli, "query", _interrupted(stop, _said(_PART)))
+    with pytest.raises(stop):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (note,) = tmp_path.rglob("note.md")
+    assert note.read_text(encoding="utf-8") == _PART
+    recorded = json.loads((note.parent / "citations.json").read_text(encoding="utf-8"))
+    assert recorded["ok"] is False and recorded["incomplete"] is True
+    assert str(note.parent) in capsys.readouterr().err
+
+
+async def test_an_interrupt_after_the_note_was_finished_keeps_it_unmarked(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(cli, "query", _interrupted(KeyboardInterrupt, _result(_DRAFT)))
+    with pytest.raises(KeyboardInterrupt):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (note,) = tmp_path.rglob("note.md")
+    assert note.read_text(encoding="utf-8") == _DRAFT
+    assert not (note.parent / "citations.json").exists()
+
+
+async def test_an_interrupt_before_any_text_leaves_no_folder(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(cli, "query", _interrupted(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.fixture
+def mcp_tmp(tmp_path, monkeypatch) -> Path:
+    """The folder the MCP tool makes its own temporary folders in."""
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr("ariadne.graph.subgraph.write_subgraph", lambda *_: None)
+    return tmp_path
+
+
+async def test_the_mcp_tool_keeps_and_names_the_draft_a_repair_replaced(
+    mcp_tmp, monkeypatch
+) -> None:
+    monkeypatch.setattr(cli, "query", _stand_in([_result(_DRAFT)], [_result(_OTHER)]))
+    out = await run_workup_tool("Halberd", env={})
+    (kept,) = [p for p in mcp_tmp.rglob("draft.md") if "latest" not in p.parts]
+    assert kept.read_text(encoding="utf-8") == _DRAFT
+    assert _OTHER in out and str(kept) in out
+
+
+async def test_the_mcp_tool_deletes_its_folder_when_all_text_is_returned(
+    mcp_tmp, monkeypatch
+) -> None:
+    monkeypatch.setattr(cli, "query", _stand_in([_result(_OTHER)]))
+    out = await run_workup_tool("Halberd", env={})
+    assert _OTHER in out and "draft" not in out
+    assert not list(mcp_tmp.iterdir())
+
+
+@pytest.mark.parametrize("during", ["first run", "repair"])
+async def test_a_cancelled_mcp_call_keeps_the_folder_it_names(
+    mcp_tmp, monkeypatch, capsys, during
+) -> None:
+    if during == "repair":
+
+        async def interrupted(*_: Any, **__: Any) -> None:
+            raise asyncio.CancelledError
+
+        monkeypatch.setattr(cli, "query", _stand_in([_result(_DRAFT)]))
+        monkeypatch.setattr(cli, "repair_citations_loop", interrupted)
+    else:
+        monkeypatch.setattr(cli, "query", _interrupted(asyncio.CancelledError, _said(_PART)))
+    with pytest.raises(asyncio.CancelledError):
+        await run_workup_tool("Halberd", env={})
+    (note,) = mcp_tmp.rglob("note.md")
+    assert str(note.parent) in capsys.readouterr().err
+
+
+async def test_a_cancelled_mcp_call_with_no_text_leaves_nothing(mcp_tmp, monkeypatch) -> None:
+    monkeypatch.setattr(cli, "query", _interrupted(asyncio.CancelledError))
+    with pytest.raises(asyncio.CancelledError):
+        await run_workup_tool("Halberd", env={})
+    assert not list(mcp_tmp.iterdir())
 
 
 async def test_the_reason_a_repair_failed_is_printed(tmp_path, monkeypatch, capsys) -> None:

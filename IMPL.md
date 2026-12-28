@@ -13,7 +13,7 @@ Branch fix/empty-notes: an empty note fails the citation check, a repair answer 
 is still the same note, a run that stops early keeps its text marked incomplete, and the MCP `workup`
 tool names a failed check above the note (#109, ADR-0022). Verify: `uv run pytest
 tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py tests/unit/test_mcp_server.py`.
-The first review's findings are fixed. Next: a second review of the PR, then merge.
+Two reviews' findings are fixed. Next: a third review of the PR, then merge.
 
 The shared logger (ajbarea/techne#654), merged in #105:
 

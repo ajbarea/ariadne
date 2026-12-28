@@ -323,3 +323,42 @@ def test_a_cited_claim_between_two_flagged_ones_must_stay() -> None:
     gone = "Wren met Ina [cite:g1].\nIna runs the desk [cite:g1].\n"
     assert is_revision_of(draft, gone) is False
     assert is_revision_of(draft, gone.replace("\n", "\nAllen left [cite:g1].\n", 1)) is True
+
+
+# ── Inline code is not a code fence (CommonMark 0.31.2, 4.5 "Fenced code blocks") ──
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "- `MEMBER_OF` links Halberd to Signals-Cell.",
+        "`MEMBER_OF` links Halberd to Signals-Cell.",
+        "1. ``MEMBER_OF`` links Halberd to Signals-Cell.",
+        "```MEMBER_OF``` links Halberd to Signals-Cell.",
+        "- #1 on the list is Halberd.",
+        "- |x| is the size of the cell.",
+    ],
+)
+@pytest.mark.parametrize("rest", ["", "\n\n## Findings\nHe leads it [cite:g1].\n"])
+def test_a_flagged_claim_may_start_with_code_or_a_mark(claim: str, rest: str) -> None:
+    draft = f"## Summary\nHe is active [cite:g1].\n{claim}{rest}"
+    fixed = draft.replace(claim, claim[:-1] + " [cite:g1].")
+    assert len(find_uncited_claims(draft)) == 1
+    assert find_uncited_claims(fixed) == []
+    assert is_revision_of(draft, fixed) is True
+    assert is_revision_of(draft, draft.replace(claim, "## " + claim)) is False
+
+
+@pytest.mark.parametrize(
+    ("note", "uncited"),
+    [
+        ("```sql\nSELECT 1\n```\nHalberd left.", ["Halberd left."]),
+        ("```x``` is a tie.\nHalberd left.", ["```x``` is a tie.", "Halberd left."]),
+        ("````\n```\nSELECT 1\n````\nHalberd left.", ["Halberd left."]),
+        ("```\n```sql\nSELECT 1\n```\nHalberd left.", ["Halberd left."]),
+        ("1. The query:\n    ```\n    SELECT 1\n    ```\nHalberd left.", ["Halberd left."]),
+    ],
+    ids=["fence", "inline", "longer-fence", "info-string-does-not-close", "in-a-list"],
+)
+def test_a_code_fence_follows_commonmark(note: str, uncited: list[str]) -> None:
+    assert find_uncited_claims(note) == uncited

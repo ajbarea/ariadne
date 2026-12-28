@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ariadne.provenance.ledger import ProvenanceLedger
+from ariadne.runs import require_finished
 
 # MCP server name -> the capability it provides.
 _CAPABILITY = {"neo4j": "graph", "postgres": "relational", "ariadne": "semantic"}
@@ -38,10 +39,11 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 def load_run(run_dir: str | Path) -> RunArtifacts:
     """Load a run's trajectory, scores, manifest, note, citations, governance.
 
-    Missing files degrade to ``{}`` / ``None`` / ``""`` — ``load_run`` never refuses a run
-    (a fixture-less live workup has no ``eval.json``); the per-command gate, not the loader,
-    is what rejects an ineligible run.
+    Missing files degrade to ``{}`` / ``None`` / ``""`` (a fixture-less live workup has no
+    ``eval.json``): the per-command gate, not the loader, rejects a run for those. The one run
+    refused here is one that stopped early (``require_finished``), which no command may learn from.
     """
+    require_finished(run_dir)
     run_dir = Path(run_dir)
     prov = run_dir / "provenance.jsonl"
     note = run_dir / "note.md"
@@ -54,11 +56,6 @@ def load_run(run_dir: str | Path) -> RunArtifacts:
         citations=_read_json(run_dir / "citations.json"),
         governance=_read_json(run_dir / "governance.json"),
     )
-
-
-def is_incomplete(run: RunArtifacts) -> bool:
-    """Did the agent run stop before it finished its note? Such a run measures the failure."""
-    return bool((run.citations or {}).get("incomplete"))
 
 
 def skills_invoked(run: RunArtifacts) -> set[str] | None:

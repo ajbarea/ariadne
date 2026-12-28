@@ -107,20 +107,28 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 >
 > *An answer is used only while it is still the same note* (`is_revision_of`). This ADR lets a repair
 > attach citations and soften or delete a flagged claim, and nothing else. So the draft is read as a
-> form whose flagged claims are its only blanks. The rest must be there, in order, with nothing added
-> around it, and a cited claim must stay cited. Spacing, emphasis and list markers may differ. A blank
-> takes prose only, and a draft that made claims must still make one. The rule does not judge what
-> fills a blank: other prose passes it, as does a citation that does not fit. Those stay with the
-> recall gate and the optional entailment check. When every claim was flagged, only the headings and
-> other fixed text tie the answer to the draft. A phrase list or a length threshold was rejected: it
-> would name some bad answers, not define a good one.
+> form whose flagged claims are its only blanks. An answer that is used still holds every heading,
+> table, code block and unflagged sentence of the draft, in order, and every claim that was cited
+> still is. Text differs only where a flagged claim stood, and only as prose. Citations, spacing,
+> emphasis and list markers may change. A draft that made claims still makes one. This compares
+> structure, not meaning, so the draft is kept as well. A phrase list or a length threshold was
+> rejected: it would name some bad answers, not define a good one.
 >
-> *No error of the repair step loses the draft.* It is on disk before the step starts. An error or an
-> unused answer spends its pass, and the CLI says why.
+> *Inline code is not a code fence.* A line opens a code block only as CommonMark says: three or more
+> backticks, with no backtick in the text after them. A block closes at a line with at least as many
+> backticks and nothing else. `# research(2026-12): CommonMark 0.31.2, 4.5 Fenced code blocks,
+> https://spec.commonmark.org/0.31.2/#fenced-code-blocks`
+>
+> *No repair loses the draft.* It is on disk before the step starts. An error or an unused answer
+> spends its pass, and the CLI says why. When a repair is used, the draft stays beside the note as
+> `draft.md` and the output names it. The MCP tool then keeps its temporary folder.
 >
 > *A run that stops early keeps its text.* What the agent had written is saved, not repaired, and
-> marked `incomplete` in `citations.json`, which fails the gate. `compare` and `ratify` refuse such a
-> run, because its scores measure the failure. With no text at all, the error is raised as before.
+> marked `incomplete` in `citations.json`, which fails the gate. That covers an error, Ctrl-C and a
+> cancelled call. Nothing scores such a run or learns from it, because its scores would measure the
+> failure. `require_finished` is the one check, and every loader behind `eval`, `rubric`, `distil`,
+> `reflect`, `compare`, `ratify` and `profiles --validate` calls it. With no text at all, the error
+> is raised as before.
 > `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError;
 > a control timeout raises a plain Exception (claude-agent-sdk 0.2.195, _errors.py, query.py).`
 

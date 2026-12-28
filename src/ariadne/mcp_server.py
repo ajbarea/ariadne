@@ -71,6 +71,10 @@ def _failure_warning(run: Path) -> str:
     return f"> **Warning: this note did not pass its checks:** {named}."
 
 
+def _holds_note(folder: Path) -> bool:
+    return any(folder.rglob("note.md"))
+
+
 async def run_workup_tool(
     entity: str,
     *,
@@ -85,16 +89,17 @@ async def run_workup_tool(
 ) -> str:
     """Run a workup and return the cited note text (testable core, DI'd runner).
 
-    A note whose run did not exit 0 comes back under a warning that names what failed.
+    A note whose run did not exit 0 comes back under a warning that names what failed. Without
+    ``out_root`` the run gets a temporary folder, which is deleted once all its text is returned.
     """
-    if runner is None:
-        from ariadne.cli import run_workup
+    from ariadne.cli import DRAFT_NAME, run_workup
 
-        runner = run_workup
+    runner = runner or run_workup
     base_env = dict(os.environ) if env is None else dict(env)
     created_tmp = out_root is None
     out_root = out_root or tempfile.mkdtemp(prefix="ariadne-mcp-")
     slug = slug or entity_slug(entity)
+    returned = False
     try:
         code = await runner(
             entity,
@@ -109,10 +114,16 @@ async def run_workup_tool(
         note = run / "note.md"
         if note.exists():
             text = note.read_text(encoding="utf-8")
-            return text if code == 0 else f"{_failure_warning(run)}\n\n{text}"
+            if code != 0:
+                text = f"{_failure_warning(run)}\n\n{text}"
+            draft = run.resolve() / DRAFT_NAME
+            if draft.exists():
+                return f"{text}\n\n> Citation repair changed this note. The draft is in {draft}."
+            returned = True
+            return text
         return f"Workup for {entity!r} produced no analytic note (check stores / API key)."
     finally:
-        if created_tmp:
+        if created_tmp and (returned or not _holds_note(Path(out_root))):
             shutil.rmtree(out_root, ignore_errors=True)
 
 
