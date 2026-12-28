@@ -453,3 +453,22 @@ async def test_a_late_error_result_keeps_the_finished_note(tmp_path, monkeypatch
     assert citations["uncited"] == []
     assert citations["empty"] is False
     assert citations["incomplete"] is False
+
+
+@pytest.mark.parametrize(
+    ("results", "expected"),
+    [
+        ([_PART, "Background task done."], _PART),
+        ([_PART, ""], _PART),
+        ([_PART, "## Summary\nUpdated [cite:g2]."], "## Summary\nUpdated [cite:g2]."),
+        (["First plain note.", ""], "First plain note."),
+        (["First plain note.", "Second plain note."], "Second plain note."),
+    ],
+    ids=["cited-then-bg", "cited-then-empty", "cited-then-cited", "plain-then-empty", "plain-then-plain"],
+)
+async def test_a_second_finished_result_does_not_overwrite_the_note(
+    tmp_path, monkeypatch, results, expected
+) -> None:
+    turns = [_result(r) for r in results]
+    _, note, _ = await _run(tmp_path, monkeypatch, turns, [_result(expected)], [_result(expected)])
+    assert note == expected

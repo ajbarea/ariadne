@@ -52,7 +52,12 @@ from ariadne.observability import (
     workup_span,
 )
 from ariadne.preflight import workup_preflight
-from ariadne.provenance.citations import CitationReport, citation_coverage, validate_citations
+from ariadne.provenance.citations import (
+    CitationReport,
+    citation_coverage,
+    extract_citations,
+    validate_citations,
+)
 from ariadne.provenance.governance import audit_read_only
 from ariadne.provenance.hook import make_provenance_hook
 from ariadne.provenance.ledger import ProvenanceLedger
@@ -1210,6 +1215,17 @@ def workup_exit_code(
 DRAFT_NAME = "draft.md"  # the note as the agent wrote it, kept when a repair replaced it
 
 
+def _pick_result(results: list[str]) -> str | None:
+    """Return the last finished result holding a citation, else the last non-empty one."""
+    for text in reversed(results):
+        if extract_citations(text):
+            return text
+    for text in reversed(results):
+        if text.strip():
+            return text
+    return results[-1] if results else None
+
+
 def _save_draft(
     out_dir: Path, entity: str, note: str, ledger: ProvenanceLedger, *, incomplete: bool = False
 ) -> None:
@@ -1259,6 +1275,7 @@ async def run_workup(
     prompt = f"Run entity workup on: {entity}"
 
     note_parts: list[str] = []
+    results: list[str] = []
     result_text: str | None = None
     had_error: bool = False
     result_cost: float | None = None
@@ -1280,8 +1297,9 @@ async def run_workup(
                     skills_seen |= skill_invocations(message.content)
                 elif isinstance(message, ResultMessage):
                     had_error = message.is_error
-                    if not message.is_error:
-                        result_text = message.result
+                    if not message.is_error and message.result is not None:
+                        results.append(message.result)
+                        result_text = _pick_result(results)
                     if message.total_cost_usd is not None:
                         result_cost = message.total_cost_usd
                     if message.usage is not None:
