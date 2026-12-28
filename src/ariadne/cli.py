@@ -1249,6 +1249,23 @@ def _save_draft(
         raise
 
 
+def _save_results(out_dir: Path, results: list[str]) -> None:
+    """Save all finished, non-empty results in order when more than one arrived."""
+    non_empty = [r for r in results if r.strip()]
+    if len(non_empty) <= 1:
+        return
+    from ariadne.provenance.ledger import write_atomic
+
+    dest = out_dir / "results.md"
+    body = "\n\n".join(f"## Result {i}\n\n{text}" for i, text in enumerate(non_empty, 1)) + "\n"
+    try:
+        write_atomic(dest, body)
+    except BaseException:
+        print(f"Saving finished results failed; the run is in {out_dir}", file=sys.stderr)
+        raise
+    print(f"Multiple finished results arrived; all {len(non_empty)} are in {dest}", file=sys.stderr)
+
+
 async def run_workup(
     entity: str,
     out_root: str,
@@ -1326,6 +1343,7 @@ async def run_workup(
             if not isinstance(exc, Exception):  # Ctrl-C or a cancelled call: save, then stop
                 note = (result_text or "\n".join(note_parts)).strip()
                 _save_draft(out_dir, entity, note, ledger, incomplete=result_text is None)
+                _save_results(out_dir, results)
                 print(f"The run was interrupted; its text is in {out_dir}", file=sys.stderr)
                 raise
             had_error = True
@@ -1333,6 +1351,7 @@ async def run_workup(
         incomplete = had_error and result_text is None
         note = (result_text or "\n".join(note_parts)).strip()
         _save_draft(out_dir, entity, note, ledger, incomplete=incomplete)
+        _save_results(out_dir, results)
         if repair and not incomplete:
             try:
                 outcome = await repair_citations_loop(

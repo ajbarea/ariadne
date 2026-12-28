@@ -564,3 +564,24 @@ async def test_draft_md_write_failure_prints_the_run_folder(tmp_path, monkeypatc
 
         require_finished(note.parent)
     assert _run_governance(str(note.parent)) == 1
+
+
+async def test_multiple_finished_nonempty_results_are_saved_to_results_md(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    results = [_PART, "", "Background task done.", "Third result."]
+    turns = [_result(r) for r in results]
+    _, note, _ = await _run(tmp_path, monkeypatch, turns)
+    assert note == _PART  # choice of the note stays as it is
+    run = (tmp_path / "synthetic" / "halberd" / "latest").resolve()
+    saved = (run / "results.md").read_text(encoding="utf-8")
+    assert saved.index(_PART) < saved.index("Background task done.") < saved.index("Third result.")
+    captured = capsys.readouterr()
+    assert str(run / "results.md") in captured.out + captured.err
+
+
+async def test_single_nonempty_result_does_not_write_results_md(tmp_path, monkeypatch) -> None:
+    turns = [_result(_PART), _result("")]
+    await _run(tmp_path, monkeypatch, turns)
+    run = (tmp_path / "synthetic" / "halberd" / "latest").resolve()
+    assert not (run / "results.md").exists()
