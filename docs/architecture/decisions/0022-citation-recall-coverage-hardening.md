@@ -110,9 +110,10 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
 > form whose flagged claims are its only blanks. An answer that is used still holds every heading,
 > table, code block and unflagged sentence of the draft, in order, and every claim that was cited
 > still is. Text differs only where a flagged claim stood, and only as prose. Citations, spacing,
-> emphasis and list markers may change. A draft that made claims still makes one. This compares
-> structure, not meaning, so the draft is kept as well. A phrase list or a length threshold was
-> rejected: it would name some bad answers, not define a good one.
+> emphasis and list markers may change. A draft that made claims still makes one. The check
+> guarantees only that unflagged parts stay intact and edits stay where flagged claims stood, so the
+> draft is kept as well. A phrase list or a length threshold was rejected: it would name some bad
+> answers, not define a good one.
 >
 > *Inline code is not a code fence.* A line opens a code block only as CommonMark says: three or more
 > backticks, with no backtick in the text after them. A block closes at a line with at least as many
