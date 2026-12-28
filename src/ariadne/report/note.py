@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from dataclasses import asdict
 from pathlib import Path
 
@@ -36,6 +37,18 @@ def _coverage_payload(
     }
 
 
+def _write_atomic(path: Path, content: str) -> None:
+    """Write ``content`` to a temp file in the same folder, then replace ``path``."""
+    tmp = path.parent / f".{path.name}.{secrets.token_hex(4)}.tmp"
+    try:
+        with tmp.open("x", encoding="utf-8") as fh:
+            fh.write(content)
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def write_outputs(
     out_dir: str | Path,
     *,
@@ -58,16 +71,14 @@ def write_outputs(
     coverage gain (ADR-0023)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "note.md").write_text(note, encoding="utf-8")
+    _write_atomic(out_dir / "note.md", note)
     ledger.write_jsonl(out_dir / "provenance.jsonl")
     payload = {"entity": entity, **asdict(report)}
     if coverage_after is not None:
         payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
-    (out_dir / "citations.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    _write_atomic(out_dir / "citations.json", json.dumps(payload, indent=2))
     if tradecraft is not None:
-        (out_dir / "tradecraft.json").write_text(
-            json.dumps(asdict(tradecraft), indent=2), encoding="utf-8"
-        )
+        _write_atomic(out_dir / "tradecraft.json", json.dumps(asdict(tradecraft), indent=2))
     if governance is not None:
         payload = asdict(governance)
         if profile is not None:
@@ -89,4 +100,4 @@ def write_outputs(
                 tradecraft=tradecraft,
                 egress=profile.egress,
             ).to_payload()
-        (out_dir / "governance.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_atomic(out_dir / "governance.json", json.dumps(payload, indent=2))

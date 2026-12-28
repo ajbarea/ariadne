@@ -170,3 +170,45 @@ def test_write_outputs_coverage_gain_is_null_without_repair(tmp_path) -> None:
     assert cov["before"] is None
     assert cov["gain"] is None
     assert cov["passes"] is None
+
+
+def test_write_outputs_keeps_existing_note_when_disk_is_full(tmp_path, monkeypatch) -> None:
+    import errno
+    from pathlib import Path
+
+    import pytest
+
+    led = ProvenanceLedger()
+    led.record("mcp__neo4j__read_neo4j_cypher", {"query": "Q"}, "r")
+    draft = "Existing draft [cite:g1]."
+    note_path = tmp_path / "note.md"
+    note_path.write_text(draft, encoding="utf-8")
+    report = validate_citations("New note [cite:g1].", led)
+
+    real_open = Path.open
+
+    class _FullDisk:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def write(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return self._inner.__exit__(*args)
+
+    def failing_open(self, mode="r", *args, **kwargs):
+        fh = real_open(self, mode, *args, **kwargs)
+        if "note.md" in self.name and any(m in mode for m in ("w", "x")):
+            return _FullDisk(fh)
+        return fh
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    with pytest.raises(OSError, match="No space left on device"):
+        write_outputs(tmp_path, entity="Alpha", note="New note [cite:g1].", ledger=led, report=report)
+
+    assert note_path.read_text(encoding="utf-8") == draft
+    assert [p.name for p in tmp_path.iterdir()] == ["note.md"]
