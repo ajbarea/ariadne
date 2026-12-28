@@ -6,17 +6,12 @@ and git history.
 
 ## Now
 
-Branch fix/ratify-and-empty-notes: `ratify --apply` cannot lose a skill (#108), and any drop in
-`grounded` or `citation_coverage` rejects, as does losing the score (#110, ADR-0031). `distil` no
-longer overwrites a folder. Verify: `uv run pytest tests/unit/test_ratify.py
-tests/unit/test_cli_ratify.py tests/unit/test_netcheck.py tests/unit/test_cli_distil.py`. The first
-two reviews' findings are fixed. Next: a check of the last changes, then merge.
-
 Branch fix/empty-notes: an empty note fails the citation check, a repair answer is used only while it
-is still the same note, a run that stops early keeps its text marked incomplete, and the MCP `workup`
-tool names a failed check above the note (#109, ADR-0022). Verify: `uv run pytest
-tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py tests/unit/test_mcp_server.py`.
-Two reviews' findings are fixed. Next: a third review of the PR, then merge.
+is still the same note (including deleting flagged lines ending in emphasis), a run that stops early
+or fails entailment keeps its text on disk, a late error result keeps a finished note, and the MCP
+`workup` tool names a failed check above the note (#109, ADR-0022). Verify: `make lint && make
+test-unit` (and `uv run pytest tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py
+tests/unit/test_mcp_server.py`). Next: review of PR #116, then merge.
 
 The shared logger (ajbarea/techne#654), merged in #105:
 
