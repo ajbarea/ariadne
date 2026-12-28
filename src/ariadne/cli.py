@@ -472,13 +472,16 @@ def _run_distil(
     move) behind a key-guard + the ``adaptive`` extra; otherwise a deterministic record.
     ``--into <skill-dir>`` *deepens* that existing skill from this run instead of creating one
     (LLM-only, ADR-0032). The draft lands under ``out/<name>/`` for review; ratify after
-    ``ariadne compare`` shows a net gain.
+    ``ariadne compare`` shows a net gain. A name that is not plain, or a folder that already
+    exists, exits 2; both are checked before a paid call when the name is known.
     """
     from ariadne.learning.distil import (
         NotCertified,
         distil_deepen,
         distil_deterministic,
         distil_with_llm,
+        draft_dir,
+        parse_skill_md,
         write_skill,
     )
     from ariadne.learning.runs import load_run
@@ -513,6 +516,16 @@ def _run_distil(
             return 2
         existing_skill_md = skill_md.read_text(encoding="utf-8")
 
+    known = name
+    if known is None and existing_skill_md is not None:
+        known = parse_skill_md(existing_skill_md)[0] or None
+    if known is not None:
+        try:
+            draft_dir(out, known)
+        except ValueError as exc:
+            print(f"Cannot distil: {exc}", file=sys.stderr)
+            return 2
+
     run = load_run(run_dir)
     try:
         if existing_skill_md is not None and distiller is not None:
@@ -533,7 +546,13 @@ def _run_distil(
         print(f"Cannot distil {run_dir}: {exc}", file=sys.stderr)
         return 1
 
-    out_dir = write_skill(out, skill)
+    try:
+        out_dir = write_skill(out, skill)
+    except (OSError, ValueError) as exc:
+        print(f"Cannot write the draft: {exc}", file=sys.stderr)
+        if llm:  # it was paid for, so it is never just dropped
+            print(skill.skill_md)
+        return 2
     prereqs = ", ".join(skill.card.prerequisites)
     print(
         f"Proposed skill -> {out_dir}/ "
@@ -694,13 +713,30 @@ def _run_ratify(
     candidate skill OFF vs ON) over the same instance and nets them via `compare`, gating on whether
     the skill actually fired (SkillTester — else the delta is ambient variance). ``--apply`` freezes
     the skill only on a clean ratify; default is propose-only. Exit code mirrors `compare`:
-    reject = 1, ratify / neutral / abstain = 0, incomparable = 2.
+    reject = 1, ratify / neutral / abstain = 0, incomparable = 2. A candidate that cannot be
+    staged or frozen safely, or a freeze that failed, is also 2; the first is refused before any run.
     """
     from ariadne.learning.netcheck import IncomparableRuns
-    from ariadne.learning.ratify import apply_ratification, render_ratification_md, run_ratify
+    from ariadne.learning.ratify import (
+        apply_ratification,
+        freeze_target,
+        render_ratification_md,
+        run_ratify,
+        skill_name_of,
+    )
 
     if not (Path(candidate_skill) / "SKILL.md").is_file():
         print(f"No SKILL.md under {candidate_skill} to ratify.", file=sys.stderr)
+        return 2
+    base_skills = base_skills or [".claude/skills/entity-workup"]
+    skills_root = Path(skills_root).resolve()
+    try:
+        for skill in (candidate_skill, *base_skills):
+            skill_name_of(skill)
+        if apply_:
+            freeze_target(candidate_skill, skills_root)
+    except (OSError, ValueError) as exc:
+        print(f"Cannot ratify: {exc}", file=sys.stderr)
         return 2
     if runner is None:
         if not env.get("ANTHROPIC_API_KEY"):
@@ -722,7 +758,7 @@ def _run_ratify(
             n=trials,
             env=env,
             out_root=out,
-            base_skills=base_skills or [".claude/skills/entity-workup"],
+            base_skills=base_skills,
             runner=runner,
             scorer=scorer,
         )
@@ -733,7 +769,11 @@ def _run_ratify(
     print(render_ratification_md(outcome))
     if apply_:
         if outcome.verdict == "ratify":
-            dest = apply_ratification(candidate_skill, skills_root=skills_root)
+            try:
+                dest = apply_ratification(candidate_skill, skills_root=skills_root)
+            except (OSError, ValueError) as exc:
+                print(f"Not applied: {exc}", file=sys.stderr)
+                return 2
             print(f"Applied — froze `{outcome.expected_skill}` to {dest} (ratified on a net gain).")
         else:
             print(

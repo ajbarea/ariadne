@@ -15,7 +15,9 @@ existing `eval.json`; it never recomputes a score (the eval stays the single sco
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 from ariadne.learning.runs import fmt_score
@@ -25,7 +27,8 @@ if TYPE_CHECKING:
 
 # Gold-anchored dimensions whose ideal (1.0) is known; grounded is taken as 1.0/0.0.
 _GOLD = ("grounded", "recall", "trajectory", "supporting_fact_f1", "citation_coverage")
-# Hard-gated dimensions: a regression here forces a reject regardless of the net count.
+# Hard-gated dimensions: any drop here, or a score the candidate lost, is a regression and
+# rejects, whatever the net count says.
 _GATED = ("grounded", "citation_coverage")
 _MIN_TRIALS = 3  # below this per side, the verdict is directional only (stochastic eval)
 
@@ -40,8 +43,8 @@ class DimDelta:
 
     dimension: str
     baseline: float
-    candidate: float
-    delta: float
+    candidate: float | None  # None: a hard-gated score no candidate run carries
+    delta: float | None
     verdict: str  # "repair" | "regression" | "improvement" | "decline" | "neutral"
 
 
@@ -68,26 +71,30 @@ def _harness(run: RunArtifacts) -> tuple[Any, Any, str]:
     return (m.get("model"), m.get("profile"), json.dumps(m.get("params"), sort_keys=True))
 
 
-def _mean_scores(runs: list[RunArtifacts]) -> dict[str, float]:
-    """Per-dimension mean over the runs that carry it (grounded as 1.0/0.0)."""
-    out: dict[str, float] = {}
-    for dim in _GOLD:
-        vals: list[float] = []
-        for r in runs:
-            v = r.eval_scores.get(dim)
-            if isinstance(v, bool):
-                vals.append(1.0 if v else 0.0)
-            elif isinstance(v, (int, float)):
-                vals.append(float(v))
-        if vals:
-            out[dim] = sum(vals) / len(vals)
+def _scores(runs: list[RunArtifacts], dim: str) -> list[Fraction]:
+    """The score of each run that carries ``dim``, as the exact ratio it was (grounded as 1/0).
+
+    Every measure is a ratio of small counts that ``eval.json`` stores as a float.
+    ``limit_denominator`` recovers that ratio (Python docs, ``fractions``), so equal means compare
+    equal and rounding never reads as a drop. It is not a tolerance: two different ratios of counts
+    under a thousand stay different.
+    """
+    out: list[Fraction] = []
+    for r in runs:
+        v = r.eval_scores.get(dim)
+        if isinstance(v, (bool, int, float)) and math.isfinite(v):
+            out.append(Fraction(v).limit_denominator())
     return out
 
 
-def _classify(baseline: float, candidate: float, ideal: float = 1.0) -> str:
+def _mean(scores: list[Fraction]) -> Fraction:
+    return sum(scores, Fraction(0)) / len(scores)
+
+
+def _classify(baseline: Fraction, candidate: Fraction, *, gated: bool, ideal: int = 1) -> str:
     if baseline < ideal <= candidate:
         return "repair"
-    if candidate < ideal <= baseline:
+    if candidate < baseline and (gated or baseline >= ideal):
         return "regression"
     if candidate > baseline:
         return "improvement"
@@ -128,17 +135,42 @@ def compare(baselines: list[RunArtifacts], candidates: list[RunArtifacts]) -> Ne
             f"runs span multiple fixtures {sorted(fixtures)} — compare on the same instance"
         )
 
-    base, cand = _mean_scores(baselines), _mean_scores(candidates)
     deltas: list[DimDelta] = []
-    repairs = regressions = 0
+    caveats = _caveats(baselines, candidates)
     for dim in _GOLD:
-        if dim not in base or dim not in cand:
+        gated = dim in _GATED
+        base, cand = _scores(baselines, dim), _scores(candidates, dim)
+        if gated and not base:
+            caveats.append(
+                f"`{dim}` is not scored on the baseline: this hard limit was not checked."
+            )
+        if not base:
             continue
-        verdict = _classify(base[dim], cand[dim])
-        deltas.append(DimDelta(dim, base[dim], cand[dim], cand[dim] - base[dim], verdict))
-        repairs += verdict == "repair"
-        regressions += verdict == "regression"
+        before = _mean(base)
+        after = _mean(cand) if cand else None
+        lost = len(candidates) - len(cand)
+        if gated and lost:
+            verdict = "regression"
+            caveats.append(
+                f"`{dim}` is not scored in {lost} of {len(candidates)} candidate run(s), and the "
+                "baseline has it: a hard limit that cannot be checked counts as lost."
+            )
+        elif after is None:
+            continue
+        else:
+            verdict = _classify(before, after, gated=gated)
+        deltas.append(
+            DimDelta(
+                dim,
+                float(before),
+                None if after is None else float(after),
+                None if after is None else float(after - before),
+                verdict,
+            )
+        )
 
+    repairs = sum(d.verdict == "repair" for d in deltas)
+    regressions = sum(d.verdict == "regression" for d in deltas)
     net = repairs - regressions
     hard_regression = any(d.verdict == "regression" and d.dimension in _GATED for d in deltas)
     verdict = "reject" if (hard_regression or net < 0) else ("ratify" if net > 0 else "neutral")
@@ -148,7 +180,7 @@ def compare(baselines: list[RunArtifacts], candidates: list[RunArtifacts]) -> Ne
         regressions=regressions,
         net=net,
         verdict=verdict,
-        caveats=_caveats(baselines, candidates),
+        caveats=caveats,
         n_baseline=len(baselines),
         n_candidate=len(candidates),
     )
@@ -165,8 +197,13 @@ def render_comparison_md(net: NetEffect) -> str:
         "",
     ]
     lines.extend(
-        f"- **{d.dimension}**: {fmt_score(d.baseline)} -> {fmt_score(d.candidate)} "
-        f"({d.delta:+.3f}) · {d.verdict}"
+        f"- **{d.dimension}**: {fmt_score(d.baseline)} -> "
+        + (
+            "not scored"
+            if d.candidate is None or d.delta is None
+            else f"{fmt_score(d.candidate)} ({d.delta:+.3f})"
+        )
+        + f" · {d.verdict}"
         for d in net.deltas
     )
     if net.caveats:
