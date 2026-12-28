@@ -6,8 +6,11 @@ and git history.
 
 ## Now
 
-Branch fix/small-1226: a test holds the run manifest's version to `pyproject.toml` (#101). Verify:
-`uv run pytest tests/unit/test_runs.py`. Next: a fresh review of the PR, then merge.
+Branch fix/ratify-and-empty-notes: `ratify --apply` cannot lose a skill (#108), and any drop in
+`grounded` or `citation_coverage` rejects, as does losing the score (#110, ADR-0031). `distil` no
+longer overwrites a folder. Verify: `uv run pytest tests/unit/test_ratify.py
+tests/unit/test_cli_ratify.py tests/unit/test_netcheck.py tests/unit/test_cli_distil.py`. The first
+two reviews' findings are fixed. Next: a check of the last changes, then merge.
 
 Branch fix/empty-notes: an empty note fails the citation check, a repair answer is used only while it
 is still the same note, a run that stops early keeps its text marked incomplete, and the MCP `workup`

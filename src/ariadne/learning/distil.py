@@ -21,6 +21,7 @@ prose via forced tool-use behind the ``adaptive`` extra.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -28,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 import tomli_w
 
 from ariadne.learning import DEFAULT_MODEL
+from ariadne.learning.ratify import plain_name
 from ariadne.learning.runs import (
     RunArtifacts,
     fmt_score,
@@ -378,14 +380,27 @@ def distil_deepen(
 # --- writing the proposal (propose -> ratify -> freeze) ----------------------------
 
 
+def draft_dir(out_root: str | Path, name: str) -> Path:
+    """The new folder a draft called ``name`` goes in; ``ValueError`` if it cannot be made there.
+
+    An existing folder is refused, whoever made it: it may be an installed skill, or an earlier
+    draft that someone has edited since.
+    """
+    out = Path(out_root) / plain_name(name)
+    if os.path.lexists(out):
+        raise ValueError(f"{out} already exists: pick another --name or --out, or move it away")
+    return out
+
+
 def write_skill(out_root: str | Path, skill: DistilledSkill) -> Path:
     """Write ``<out_root>/<name>/{SKILL.md, skill-card.toml}``; return the skill dir.
 
     A *draft* a human reviews and moves under ``.claude/skills/`` to ratify (where the
-    existing loader auto-discovers it). The agent only proposes.
+    existing loader auto-discovers it). The agent only proposes. Never writes into a folder that
+    already exists (``draft_dir``).
     """
-    out = Path(out_root) / skill.card.name
-    out.mkdir(parents=True, exist_ok=True)
+    out = draft_dir(out_root, skill.card.name)
+    out.mkdir(parents=True)
     (out / "SKILL.md").write_text(skill.skill_md, encoding="utf-8")
     (out / "skill-card.toml").write_text(skill.card.to_toml(), encoding="utf-8")
     return out

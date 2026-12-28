@@ -89,7 +89,8 @@ Adopt **option 3**, in `src/ariadne/learning/ratify.py` + an `ariadne ratify` co
   variance, not the skill) with an explicit reason; **no signal recorded** → proceed on `compare`'s
   verdict but ride a caveat (the instrument is absent, not a confirmed miss; never a false reject).
 - **Verdict → exit code.** `ratify` 0, `neutral`/`abstain` 0 (nothing is frozen), `reject` 1,
-  `incomparable` 2, mirroring `compare`.
+  `incomparable` 2, mirroring `compare`. A candidate refused before the runs, or a freeze that
+  failed, is also 2.
 - **Freeze on opt-in.** Default prints the verdict + the `mv` to ratify by hand. `--apply` performs
   the freeze (move the proposal under `.claude/skills/<name>`) **only** on a clean `ratify` with a
   confirmed (or unobserved-but-not-failed) invocation and no blocking caveat.
@@ -176,6 +177,18 @@ Adopt **option 3**, in `src/ariadne/learning/ratify.py` + an `ariadne ratify` co
 > live** (`cache_read_input_tokens` 250K–690K/run vs ~100 uncached). Small-N (<3/side) was caveated by
 > `compare` as directional. The candidate skill and run artifacts are gitignored, so only this record
 > persists. *Still deferred (c): full counterfactual trace auditing + a significance test over large N.*
+
+> **Follow-up: a freeze that cannot lose a skill, 2026-12-28.** `--apply` deleted the installed
+> skill before it copied the candidate, so a candidate that *was* the installed skill was lost
+> ([#108](https://github.com/ajbarea/ariadne/issues/108)). The copy is now finished beside the target
+> and swapped in by rename; the old skill is deleted last, once the new copy is seen in place, and is
+> put back if the swap fails. If the process is killed during the copy or the swap, the next
+> `--apply` stops, names the folder left behind, and says how to restore the old skill if it is in
+> there. A candidate that is the installed skill, is inside it, or contains the skills folder is
+> refused before any paid run. So is an installed skill that is a link, and a `name:` that is not letters, digits, `-`
+> and `_`. A skills folder that is itself a link is followed. `distil` checks its `--name` the same
+> way and never writes into a folder that already exists. `# research(2026-12): skill name
+> characters, agentskills.io/specification; rename is atomic within a filesystem, Python os.rename.`
 
 Sources: Counterfactual Trace Auditing of LLM agent skills: with-skill vs without-skill paired
 runs, effect visible under saturation/cancellation

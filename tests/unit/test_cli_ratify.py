@@ -165,3 +165,91 @@ def test_run_ratify_cli_missing_skill_md_exits_two(tmp_path, capsys) -> None:
     )
     assert rc == 2
     assert "skill.md" in capsys.readouterr().err.lower()
+
+
+def _never(**_: object) -> Path:
+    raise AssertionError("a paid run started")
+
+
+def test_run_ratify_cli_apply_refuses_the_installed_skill_before_any_run(tmp_path, capsys) -> None:
+    skills_root = tmp_path / ".claude" / "skills"
+    installed = _make_skill(skills_root, "entity-workup", body="KEEP ME")
+    rc = _run_ratify(
+        str(installed),
+        entity="Halberd",
+        out=str(tmp_path / "out"),
+        base_skills=[str(installed)],
+        apply_=True,
+        env={},
+        runner=_never,
+        scorer=lambda *_: None,
+        skills_root=skills_root,
+    )
+    assert rc == 2
+    assert "installed skill" in capsys.readouterr().err
+    assert "KEEP ME" in (installed / "SKILL.md").read_text()
+
+
+def test_run_ratify_cli_refuses_a_path_as_a_name_before_any_run(tmp_path, capsys) -> None:
+    cand = _make_skill(tmp_path / "prop", "new-skill")
+    (cand / "SKILL.md").write_text("---\nname: ../../outside\n---\n", encoding="utf-8")
+    rc = _run_ratify(
+        str(cand),
+        entity="Halberd",
+        out=str(tmp_path / "out"),
+        env={},
+        runner=_never,
+        scorer=lambda *_: None,
+    )
+    assert rc == 2
+    assert "../../outside" in capsys.readouterr().err
+
+
+def test_run_ratify_cli_reports_a_copy_that_failed(tmp_path, capsys, monkeypatch) -> None:
+    def broken(*_: object, **__: object) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ariadne.learning.ratify.apply_ratification", broken)
+    rc = _ratify(
+        tmp_path,
+        {"baseline": _DEGRADED, "candidate": _CLEAN},
+        {"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+        apply_=True,
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Not applied" in captured.err and "disk full" in captured.err
+    assert "Applied" not in captured.out
+
+
+def test_run_ratify_cli_never_applies_a_skill_that_lost_grounding(tmp_path) -> None:
+    # The baseline already failed once, so its mean is under 1.0 before the candidate drops it.
+    skills_root = tmp_path / ".claude" / "skills"
+    rc = _ratify(
+        tmp_path,
+        {
+            "baseline": {**_CLEAN, "recall": 0.5, "citation_coverage": 0.95},
+            "candidate": {**_CLEAN, "citation_coverage": 0.1},
+        },
+        {"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+        apply_=True,
+        skills_root=skills_root,
+    )
+    assert rc == 1
+    assert not (skills_root / "new-skill").exists()
+
+
+def test_run_ratify_cli_never_applies_a_skill_that_lost_a_hard_limit(tmp_path) -> None:
+    skills_root = tmp_path / ".claude" / "skills"
+    rc = _ratify(
+        tmp_path,
+        {
+            "baseline": {**_CLEAN, "recall": 0.5},
+            "candidate": {**_CLEAN, "citation_coverage": None},
+        },
+        {"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+        apply_=True,
+        skills_root=skills_root,
+    )
+    assert rc == 1
+    assert not (skills_root / "new-skill").exists()
