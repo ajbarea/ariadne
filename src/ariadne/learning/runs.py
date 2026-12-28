@@ -56,6 +56,11 @@ def load_run(run_dir: str | Path) -> RunArtifacts:
     )
 
 
+def is_incomplete(run: RunArtifacts) -> bool:
+    """Did the agent run stop before it finished its note? Such a run measures the failure."""
+    return bool((run.citations or {}).get("incomplete"))
+
+
 def skills_invoked(run: RunArtifacts) -> set[str] | None:
     """The skill names a run recorded as invoked, or ``None`` if no signal was recorded.
 

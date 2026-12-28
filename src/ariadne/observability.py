@@ -96,7 +96,8 @@ def record_workup_metrics(
     """Emit metrics + enrich the current span from the already-computed artifacts."""
     attrs = {"ariadne.dataset": dataset}
     n_calls = len(led.entries)
-    fails = len(report.uncited) + len(report.dangling) + len(report.unsupported) + report.empty
+    fails = len(report.uncited) + len(report.dangling) + len(report.unsupported)
+    fails += report.empty + report.incomplete
     _workups.add(1, attrs)
     _duration.record(duration_s, attrs)
     _evidence.add(n_calls, attrs)
@@ -107,6 +108,7 @@ def record_workup_metrics(
     span.set_attribute("ariadne.citation.uncited", len(report.uncited))
     span.set_attribute("ariadne.citation.unsupported", len(report.unsupported))
     span.set_attribute("ariadne.citation.empty", report.empty)
+    span.set_attribute("ariadne.citation.incomplete", report.incomplete)
     if tradecraft is not None:
         span.set_attribute("ariadne.tradecraft.estimative_terms", len(tradecraft.standard_terms))
         span.set_attribute("ariadne.tradecraft.has_confidence", tradecraft.has_confidence_statement)

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from ariadne.provenance.citations import find_uncited_claims, is_revision_of
 from ariadne.provenance.ledger import ProvenanceLedger
 from ariadne.provenance.repair import (
     build_repair_prompt,
@@ -192,3 +195,131 @@ async def test_repair_loop_fails_an_empty_draft_without_a_call() -> None:
 
     assert outcome.report.ok is False
     assert outcome.report.empty is True
+
+
+# ── A repair is used only while it is still the same note (#109) ──
+
+_NOTE = """# Workup: Halberd
+
+## Summary
+Halberd leads Signals-Cell [cite:g1]. He uses a cover employer [cite:g2]. H1 is favored.
+
+## Findings
+The main ties are:
+- Halberd works from Compound-Alpha.
+- **Cover:** Meridian Freight Ltd [cite:g2].
+
+| Tie | Source |
+| --- | --- |
+| Meridian | [cite:g2] |
+
+## Gaps & caveats
+The stores hold no dates.
+"""
+_FLAGGED = ["H1 is favored.", "Halberd works from Compound-Alpha."]
+_FIXED = _NOTE.replace("H1 is favored.", "H1 is favored [cite:g1].").replace(
+    "Compound-Alpha.", "Compound-Alpha [cite:g1]."
+)
+
+
+def test_the_sample_note_has_the_two_flagged_claims() -> None:
+    assert find_uncited_claims(_NOTE) == _FLAGGED
+    assert find_uncited_claims(_FIXED) == []
+
+
+@pytest.mark.parametrize(
+    "revised",
+    [
+        _NOTE,
+        _FIXED,
+        _FIXED.replace("favored [cite:g1].", "favored. [cite:g1]"),
+        _FIXED.replace("[cite:g2]. H1", "[cite:g1][cite:g2]. H1"),  # another cite on a kept claim
+        _FIXED.replace("H1 is favored [cite:g1]", "H1 is likely [cite:g1]"),  # softened
+        _NOTE.replace(" H1 is favored.", "").replace("- Halberd works from Compound-Alpha.\n", ""),
+        _FIXED.replace("\n\n", "\n").replace("\n- ", "\n* ").replace("**", ""),  # layout only
+    ],
+    ids=["same", "cited", "cite-after", "more-cites", "softened", "deleted", "layout"],
+)
+def test_a_revision_may_change_citations_and_flagged_claims(revised: str) -> None:
+    assert is_revision_of(_NOTE, revised) is True
+
+
+@pytest.mark.parametrize(
+    "revised",
+    [
+        "",
+        "[cite:g1]",
+        "# Workup: Halberd",
+        "Here is the corrected note:",
+        "The evidence is insufficient to correct this note.",
+        "Here is the corrected note:\n\n" + _FIXED,
+        "```markdown\n" + _FIXED + "```\n",
+        _FIXED[: _FIXED.index("## Gaps")],  # cut off
+        _FIXED.replace("Halberd leads Signals-Cell [cite:g1]. ", ""),  # a cited claim is gone
+        _FIXED.replace("Freight Ltd [cite:g2].", "Freight Ltd."),
+        _FIXED.replace("Halberd leads Signals-Cell", "Halberd left Signals-Cell"),
+        _FIXED.replace("| Meridian | [cite:g2] |\n", ""),
+        _FIXED.replace("The stores hold no dates.\n", ""),
+        _FIXED.replace("## Findings", "## Provenance"),
+        _FIXED + "\nWren is involved [cite:g1].\n",
+        _FIXED.replace("- Halberd works from Compound-Alpha [cite:g1].", "```\nHalberd\n```"),
+        _FIXED.replace("- Halberd works from Compound-Alpha [cite:g1].", "| Halberd | Alpha |"),
+        _FIXED.replace("- Halberd works from Compound-Alpha [cite:g1].", "## Provenance"),
+    ],
+)
+async def test_an_answer_that_is_not_the_note_never_replaces_it(revised: str) -> None:
+    assert is_revision_of(_NOTE, revised) is False
+
+    async def llm(prompt: str) -> str:
+        return revised
+
+    outcome = await repair_citations_loop(_NOTE, _ledger(), call_llm=llm)
+    assert outcome.note == _NOTE
+    assert outcome.report.uncited == _FLAGGED
+    assert outcome.report.ok is False
+
+
+@pytest.mark.parametrize(
+    "answer", ["[cite:g1]", "Here is the corrected note:", "The graph alone cannot say.", "Gone:"]
+)
+def test_a_draft_whose_every_claim_was_flagged_still_needs_a_claim(answer: str) -> None:
+    assert is_revision_of("H1 is favored.", answer) is False
+    assert is_revision_of("H1 is favored.", "H1 is favored [cite:g1].") is True
+
+
+def test_every_note_is_a_revision_of_itself() -> None:
+    skill = Path(".claude/skills/entity-workup/note-template.md").read_text(encoding="utf-8")
+    code = "```sql\nSELECT 1;\n```\n1. One [cite:g1]. Two. 3 -4 five [cite:g1], i.e. six. Seven.\n"
+    twice = "Wren met Ina. Allen left [cite:g1].\nWren met Ina.\n"  # cited here, uncited there
+    for note in (skill, code, skill + code, _NOTE, twice):
+        assert is_revision_of(note, note) is True
+
+
+async def test_repair_loop_survives_any_error_of_the_call() -> None:
+    async def llm(prompt: str) -> str:
+        raise Exception("Control request timeout: initialize")
+
+    outcome = await repair_citations_loop(_NOTE, _ledger(), call_llm=llm)
+    assert outcome.note == _NOTE
+    assert outcome.passes_run == 2
+    assert len(outcome.unused) == 2
+    assert "Control request timeout" in outcome.unused[0]
+
+
+async def test_repair_loop_says_when_an_answer_was_not_the_note() -> None:
+    answers = iter(["Sorry, I cannot.", _FIXED])
+
+    async def llm(prompt: str) -> str:
+        return next(answers)
+
+    outcome = await repair_citations_loop(_NOTE, _ledger(), call_llm=llm)
+    assert outcome.note == _FIXED
+    assert outcome.report.ok is True
+    assert outcome.unused == ("the answer was not the same note",)
+
+
+def test_a_cited_claim_between_two_flagged_ones_must_stay() -> None:
+    draft = "Wren met Ina.\nAllen left [cite:g1].\nIna runs the desk.\n"
+    gone = "Wren met Ina [cite:g1].\nIna runs the desk [cite:g1].\n"
+    assert is_revision_of(draft, gone) is False
+    assert is_revision_of(draft, gone.replace("\n", "\nAllen left [cite:g1].\n", 1)) is True

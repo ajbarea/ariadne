@@ -100,14 +100,29 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
   ≤2 passes (correct behavior: the gate still has teeth). `pysbd` is rule-frozen
   (last release 2021), which is acceptable and arguably desirable for a deterministic gate.
 
-> **Follow-up: an empty note fails, and a failed repair keeps the draft, 2026-12-28.** A note with no
+> **Follow-up: an empty note fails, and the draft outlives its repair, 2026-12-28.** A note with no
 > text has no uncited claim, so the gate passed it, and an empty repair answer replaced a paid draft
 > ([#109](https://github.com/ajbarea/ariadne/issues/109)). The gate now fails a note that has no text
-> outside its headings. The loop ignores an empty answer: the pass counts against the bound and the
-> draft stays. A repair query that errors is treated as an empty answer; before, its error text
-> could become the note, or the raise could end the run before the note was saved.
-> `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError
-> (claude-agent-sdk 0.2.195, _errors.py).`
+> outside its headings.
+>
+> *An answer is used only while it is still the same note* (`is_revision_of`). This ADR lets a repair
+> attach citations and soften or delete a flagged claim, and nothing else. So the draft is read as a
+> form whose flagged claims are its only blanks. The rest must be there, in order, with nothing added
+> around it, and a cited claim must stay cited. Spacing, emphasis and list markers may differ. A blank
+> takes prose only, and a draft that made claims must still make one. The rule does not judge what
+> fills a blank: other prose passes it, as does a citation that does not fit. Those stay with the
+> recall gate and the optional entailment check. When every claim was flagged, only the headings and
+> other fixed text tie the answer to the draft. A phrase list or a length threshold was rejected: it
+> would name some bad answers, not define a good one.
+>
+> *No error of the repair step loses the draft.* It is on disk before the step starts. An error or an
+> unused answer spends its pass, and the CLI says why.
+>
+> *A run that stops early keeps its text.* What the agent had written is saved, not repaired, and
+> marked `incomplete` in `citations.json`, which fails the gate. `compare` and `ratify` refuse such a
+> run, because its scores measure the failure. With no text at all, the error is raised as before.
+> `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError;
+> a control timeout raises a plain Exception (claude-agent-sdk 0.2.195, _errors.py, query.py).`
 
 ## Sources
 

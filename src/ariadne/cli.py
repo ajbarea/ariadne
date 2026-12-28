@@ -18,13 +18,13 @@ import os
 import sys
 import time
 import traceback
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
-    ClaudeSDKError,
     HookMatcher,
     ResultMessage,
     TextBlock,
@@ -639,6 +639,9 @@ def _make_ratify_runner(*, with_sql: bool, with_semantic: bool):
     shared root would have later trials clobber the pointer). Loads the arm's skills from its staged
     plugin dir — the with/without-candidate toggle (ADR-0034). Gated: real workups cost API + stores.
     """
+    from ariadne.learning.netcheck import IncomparableRuns
+    from ariadne.learning.runs import is_incomplete, load_run
+
     seq = {"i": 0}
 
     def runner(*, arm, entity: str, dataset: str, env: dict[str, str], out_root: Path) -> Path:
@@ -655,7 +658,10 @@ def _make_ratify_runner(*, with_sql: bool, with_semantic: bool):
                 skills_plugin=arm.plugin_path,
             )
         )
-        return trial_root / dataset / slug(entity) / "latest"
+        run = trial_root / dataset / slug(entity) / "latest"
+        if is_incomplete(load_run(run)):  # stop here: the trials left would be paid for nothing
+            raise IncomparableRuns(f"trial {run} stopped before its note was finished")
+        return run
 
     return runner
 
@@ -1114,29 +1120,30 @@ def build_repair_options(model: str | None) -> ClaudeAgentOptions:
 def make_repair_caller(model: str | None) -> Callable[[str], Awaitable[str]]:
     """Return an injected ``call_llm`` that runs one tool-less repair query (P-Cite).
 
-    A query that failed answers "", so the loop keeps the paid draft: the SDK puts an API error's
-    own text in ``result``, then raises ``ResultError``.
+    It raises when the query failed: the SDK puts an API error's own text in ``result``, which must
+    not pass for an answer. An error after a finished answer does not lose the answer.
     """
     options = build_repair_options(model)
 
     async def _call(prompt: str) -> str:
         parts: list[str] = []
-        result_text: str | None = None
-        failure: object = None
+        answer: str | None = None
+        failure: str | None = None
         try:
             async for message in query(prompt=prompt, options=options):
                 if isinstance(message, AssistantMessage):
                     parts.extend(b.text for b in message.content if isinstance(b, TextBlock))
                 elif isinstance(message, ResultMessage):
-                    result_text = message.result
                     if message.is_error:
-                        failure = result_text or message.subtype
-        except ClaudeSDKError as exc:
-            failure = exc
-        if failure is not None:
-            print(f"Citation repair failed, the draft is kept: {failure}", file=sys.stderr)
-            return ""
-        return (result_text or "\n".join(parts)).strip()
+                        failure = message.result or message.subtype
+                    else:
+                        answer = message.result or "\n".join(parts)
+        except Exception:
+            if answer is None:
+                raise
+        if answer is None and failure is not None:
+            raise RuntimeError(failure)
+        return (answer or "\n".join(parts)).strip()
 
     return _call
 
@@ -1159,6 +1166,13 @@ def workup_exit_code(
     if had_error or not citations_ok:
         return 1
     return 0
+
+
+def _save_draft(out_dir: Path, note: str, ledger: ProvenanceLedger) -> None:
+    """Put the draft and its evidence on disk before the repair step, which may be interrupted."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "note.md").write_text(note, encoding="utf-8")
+    ledger.write_jsonl(out_dir / "provenance.jsonl")
 
 
 async def run_workup(
@@ -1207,31 +1221,53 @@ async def run_workup(
     skills_seen: set[str] = set()  # which Agent Skills fired (ADR-0034's SkillTester gate)
     with workup_span(entity, dataset, semantic=with_semantic, sql=with_sql):
         started = time.monotonic()
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
-                note_parts.extend(
-                    block.text for block in message.content if isinstance(block, TextBlock)
-                )
-                # Hooks never fire for Skill (it is prompt-expansion, not a piped tool —
-                # anthropics/claude-code#43630), so read the invocation off the stream here.
-                skills_seen |= skill_invocations(message.content)
-            elif isinstance(message, ResultMessage):
-                result_text = message.result
-                had_error = bool(getattr(message, "is_error", False))
-                result_cost = message.total_cost_usd
-                result_usage = message.usage
-                result_model_usage = message.model_usage
+        out_dir = run_dir(out_root, dataset, entity, trace_hex=current_trace_hex())
+        try:
+            async for message in query(prompt=prompt, options=options):
+                if isinstance(message, AssistantMessage):
+                    if message.error is None:  # else the text is the API's error, not the note
+                        note_parts.extend(
+                            block.text for block in message.content if isinstance(block, TextBlock)
+                        )
+                    # Hooks never fire for Skill (it is prompt-expansion, not a piped tool —
+                    # anthropics/claude-code#43630), so read the invocation off the stream here.
+                    skills_seen |= skill_invocations(message.content)
+                elif isinstance(message, ResultMessage):
+                    had_error = message.is_error
+                    result_text = None if had_error else message.result
+                    result_cost = message.total_cost_usd
+                    result_usage = message.usage
+                    result_model_usage = message.model_usage
+        except Exception as exc:
+            # The text so far is paid for. A finished note is kept as it is; a partial one is kept
+            # and marked. With no text there is nothing to keep, and the error is the whole story.
+            if result_text is None and not note_parts:
+                raise
+            had_error = True
+            print(f"agent run failed: {exc}", file=sys.stderr)
+        incomplete = had_error and result_text is None
         note = (result_text or "\n".join(note_parts)).strip()
-        if repair:
-            outcome = await repair_citations_loop(
-                note, ledger, call_llm=make_repair_caller(prof.model), verifier=verifier
-            )
+        if repair and not incomplete:
+            _save_draft(out_dir, note, ledger)
+            try:
+                outcome = await repair_citations_loop(
+                    note, ledger, call_llm=make_repair_caller(prof.model), verifier=verifier
+                )
+            except BaseException:
+                print(
+                    f"Citation repair was interrupted; the draft is in {out_dir}", file=sys.stderr
+                )
+                raise
+            for reason in outcome.unused:
+                print(f"Citation repair pass not used: {reason}", file=sys.stderr)
             note, report = outcome.note, outcome.report
             coverage_before = outcome.coverage_before
             coverage_after = outcome.coverage_after
             repair_passes = outcome.passes_run
         else:
             report = validate_citations(note, ledger, verifier=verifier)
+            if incomplete:
+                report = replace(report, ok=False, incomplete=True)
             coverage_before = None
             coverage_after = citation_coverage(note)
             repair_passes = None
@@ -1249,7 +1285,6 @@ async def run_workup(
             profile=prof,
         )
         trace_hex = current_trace_hex()
-        out_dir = run_dir(out_root, dataset, entity, trace_hex=trace_hex)
         write_outputs(
             out_dir,
             entity=entity,

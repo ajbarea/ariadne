@@ -75,6 +75,7 @@ class _Cite:
     uncited: list = field(default_factory=list)
     unsupported: list = field(default_factory=list)
     empty: bool = False
+    incomplete: bool = False
 
 
 @dataclass
@@ -122,6 +123,7 @@ def test_scores_from_reports_shapes_the_block():
         "dangling": 0,
         "unsupported": 0,
         "empty": False,
+        "incomplete": False,
     }
     assert s["tradecraft"] == {"nonstandard_terms": ["likely"]}
     assert s["governance"] == {"ok": True}

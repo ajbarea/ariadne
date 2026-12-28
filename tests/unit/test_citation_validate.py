@@ -334,7 +334,15 @@ def test_coverage_exempts_caveats_and_counts_trailing_grounded_judgment_as_cover
 
 
 @pytest.mark.parametrize(
-    "note", ["", "  \n\t\n", "# Workup: Halberd\n\n## Summary\n", "```markdown\n```\n", "---\n"]
+    "note",
+    [
+        "",
+        "  \n\t\n",
+        "# Workup: Halberd\n\n## Summary\n",
+        "```markdown\n```\n",
+        "---\n",
+        "[cite:g1]\n",
+    ],
 )
 def test_a_note_that_says_nothing_fails(note: str) -> None:
     report = validate_citations(note, _ledger_with(1))
