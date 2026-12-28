@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+
 import pytest
 
 from ariadne.provenance.citations import (
@@ -8,6 +10,7 @@ from ariadne.provenance.citations import (
     citation_coverage,
     extract_citations,
     find_uncited_claims,
+    is_empty_note,
     validate_citations,
 )
 from ariadne.provenance.ledger import ProvenanceLedger
@@ -325,3 +328,75 @@ def test_coverage_exempts_caveats_and_counts_trailing_grounded_judgment_as_cover
     # Two grounded sentences in the first bullet; the caveat bullet is not citable.
     assert (stats.covered, stats.total, stats.fraction) == (2, 2, 1.0)
     assert find_uncited_claims(note) == []
+
+
+# ── An empty note asserts nothing, so recall alone would pass it (#109) ──
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "",
+        "  \n\t\n",
+        "# Workup: Halberd\n\n## Summary\n",
+        "```markdown\n```\n",
+        "---\n",
+        "[cite:g1]\n",
+    ],
+)
+def test_a_note_that_says_nothing_fails(note: str) -> None:
+    report = validate_citations(note, _ledger_with(1))
+    assert report.empty is True
+    assert report.ok is False
+    assert report.problems == ["the note is empty"]
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "## Gaps & caveats\nThe stores hold nothing on this name.\n",
+        "| Tie | Source |\n| --- | --- |\n| Wren | [cite:g1] |\n",
+    ],
+)
+def test_a_note_with_text_but_no_flagged_claim_is_not_empty(note: str) -> None:
+    report = validate_citations(note, _ledger_with(1))
+    assert report.empty is False
+    assert report.ok is True
+    assert report.problems == []
+
+
+def test_a_note_in_another_script_is_not_empty() -> None:
+    assert (
+        is_empty_note(
+            "## \u0421\u0432\u043e\u0434\u043a\u0430\n\u0425\u0430\u043b\u0431\u0435\u0440\u0434.\n"
+        )
+        is False
+    )
+
+
+def test_a_report_names_each_problem_and_survives_its_json() -> None:
+    report = CitationReport(
+        ok=False, cited=["g9"], dangling=["g9"], unused=[], uncited=["a", "b"], unsupported=["c"]
+    )
+    assert report.problems == [
+        "2 uncited claim(s)",
+        "citations to nothing in the ledger: g9",
+        "1 unsupported claim(s)",
+    ]
+    assert CitationReport.from_payload({"entity": "X", **asdict(report)}) == report
+
+
+def test_a_payload_written_before_the_empty_flag_still_loads() -> None:
+    old = {"ok": True, "cited": ["g1"], "dangling": [], "unused": []}
+    loaded = CitationReport.from_payload(old)
+    assert loaded.empty is False
+    assert loaded.incomplete is False
+    assert loaded.unchecked is False
+
+
+def test_an_unchecked_report_names_its_problem_and_survives_its_json() -> None:
+    report = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+    assert report.problems == ["the citations were not checked"]
+    loaded = CitationReport.from_payload({"entity": "X", **asdict(report)})
+    assert loaded == report
+    assert loaded.unchecked is True

@@ -175,7 +175,8 @@ export ANTHROPIC_API_KEY=sk-...
 
 # 3. work up a target entity. The output is an immutable run dir
 #    runs/synthetic/halberd/<run-id>/ (note.md, provenance.jsonl, citations.json,
-#    manifest.json, ...), with runs/synthetic/halberd/latest pointing at the newest run.
+#    manifest.json, ..., and draft.md if a repair changed the note), with
+#    runs/synthetic/halberd/latest pointing at the newest run.
 uv run ariadne workup Halberd
 
 # 4. open the self-contained interactive report: entity-network view, clickable

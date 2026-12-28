@@ -92,3 +92,15 @@ def test_read_only_breach_still_takes_exit_three_precedence(tmp_path) -> None:
     _write_full_workup(tmp_path, "A claim with no citation at all.")
     _write_ledger(tmp_path, {"query": "CREATE (p:Person {name:'X'})"})
     assert _run_governance(str(tmp_path)) == 3
+
+
+def test_governance_names_cut_off_evidence_row_instead_of_crashing(tmp_path, capsys) -> None:
+    (tmp_path / "provenance.jsonl").write_text(
+        '{"id": "g1", "tool": "t", "tool_input": {}, "response_excerpt": "ok"}\n{"id": "g2"',
+        encoding="utf-8",
+    )
+    rc = _run_governance(str(tmp_path))
+    err = capsys.readouterr().err
+    assert rc != 0
+    assert "provenance.jsonl" in err
+    assert "2" in err

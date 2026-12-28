@@ -100,6 +100,57 @@ The pipeline is **pure Generation-Time Citation (G-Cite)**: the agent writes inl
   ≤2 passes (correct behavior: the gate still has teeth). `pysbd` is rule-frozen
   (last release 2021), which is acceptable and arguably desirable for a deterministic gate.
 
+> **Follow-up: an empty note fails, and the draft outlives its repair, 2026-12-28.** A note with no
+> text has no uncited claim, so the gate passed it, and an empty repair answer replaced a paid draft
+> ([#109](https://github.com/ajbarea/ariadne/issues/109)). The gate now fails a note that has no text
+> outside its headings.
+>
+> *An answer is used only while it is still the same note* (`is_revision_of`). This ADR lets a repair
+> attach citations and soften or delete a flagged claim, and nothing else. So the draft is read as a
+> form whose flagged claims are its only blanks. An answer that is used still holds every heading,
+> table, code block and unflagged sentence of the draft, in order, and every claim that was cited
+> still is. Text differs only where a flagged claim stood, and only as prose. An unflagged piece that
+> ends its line in the draft still ends a line in the answer, so a repair cannot alter the end of a
+> heading, table row, or unflagged line before a flagged claim. Where an unflagged sentence meets a
+> flagged one on the same line, the answer must have a sentence end at that same place by the same
+> splitter, so every unflagged sentence of the draft is a whole sentence of the answer. Citations,
+> spacing, asterisk emphasis (`*`, not `_`), and list markers may change. Known limit: signs and
+> spaces inside an unflagged sentence are compared loosely (`-5%` at the start of a bullet can become
+> `5%`). A draft that made claims still makes one. The check guarantees only that unflagged parts
+> stay intact and edits stay where flagged claims stood, so the draft is kept as well. A phrase list
+> or a length threshold was rejected: it would name some bad answers, not define a good one.
+>
+> *Inline code is not a code fence.* A line opens a code block only as CommonMark says: three or more
+> backticks, with no backtick in the text after them. A block closes at a line with at least as many
+> backticks and nothing else. `# research(2026-12): CommonMark 0.31.2, 4.5 Fenced code blocks,
+> https://spec.commonmark.org/0.31.2/#fenced-code-blocks`
+>
+> *No repair loses the draft.* Outputs (`note.md`, `provenance.jsonl`, `citations.json`,
+> `tradecraft.json`, `governance.json`) write to sibling temporary files before replacing the targets
+> so a full disk keeps the draft and never leaves a cut-off evidence row. Every save writes
+> `citations.json` first, marked `unchecked` (`ok: false`) until the check is stored, and a finished
+> save replaces it last. So once a save has written its first file, a stop leaves a run that
+> `require_finished` refuses and `governance` fails, also in a folder that held a checked run.
+> `governance` names a cut-off evidence row instead of crashing. `report` shows "not checked" for an
+> `unchecked` run, without the passing assurance banner that a stopped save may leave behind, while the
+> MCP `workup` tool does not surface one because `run_workup` raises first. A failure on the first
+> save or when writing `draft.md` prints the run folder. An error or an unused answer spends its
+> pass, and the CLI says why. When a repair is used, the draft stays beside the note as `draft.md`
+> and the output names it. The MCP tool then keeps its temporary folder.
+>
+> *A run that stops early keeps its text.* What the agent had written is saved, not repaired, and
+> marked `incomplete` in `citations.json`, which fails the gate. That covers an error, Ctrl-C and a
+> cancelled call. When multiple finished results arrive, the note is the last finished result holding
+> a citation, or else the last non-empty one; when more than one finished, non-empty result arrives,
+> all of them are saved in order to `results.md` and named in the output, and the MCP tool then
+> keeps its temporary folder and names the file; cost and usage recorded on
+> an earlier result are kept when a later result omits them. Nothing scores an `incomplete` or
+> `unchecked` run or learns from it, because its scores would measure the failure. `require_finished`
+> is the one check, and every loader behind `eval`, `rubric`, `distil`, `reflect`, `compare`,
+> `ratify` and `profiles --validate` calls it. With no text at all, the error is raised as before.
+> `# research(2026-12): a failed query yields a ResultMessage with is_error, then raises ResultError;
+> a control timeout raises a plain Exception (claude-agent-sdk 0.2.195, _errors.py, query.py).`
+
 ## Sources
 
 - Generation-Time vs. Post-hoc Citation (P-Cite-first for high-stakes), https://arxiv.org/abs/2509.21557

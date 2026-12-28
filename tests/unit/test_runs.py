@@ -74,6 +74,8 @@ class _Cite:
     dangling: list = field(default_factory=list)
     uncited: list = field(default_factory=list)
     unsupported: list = field(default_factory=list)
+    empty: bool = False
+    incomplete: bool = False
 
 
 @dataclass
@@ -111,11 +113,18 @@ def _manifest(**over) -> Manifest:
 
 def test_scores_from_reports_shapes_the_block():
     s = scores_from_reports(
-        _Cite(ok=True, dangling=[], uncited=["x"], unsupported=[]),
+        _Cite(ok=True, dangling=[], uncited=["x"], unsupported=[], empty=False),
         _Trade(nonstandard_terms=["likely"]),
         _Gov(ok=True),
     )
-    assert s["citations"] == {"ok": True, "uncited": 1, "dangling": 0, "unsupported": 0}
+    assert s["citations"] == {
+        "ok": True,
+        "uncited": 1,
+        "dangling": 0,
+        "unsupported": 0,
+        "empty": False,
+        "incomplete": False,
+    }
     assert s["tradecraft"] == {"nonstandard_terms": ["likely"]}
     assert s["governance"] == {"ok": True}
     assert s["eval"] is None and s["rubric"] is None

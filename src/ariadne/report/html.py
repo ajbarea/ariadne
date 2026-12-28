@@ -323,16 +323,33 @@ def extract_report_data(workup_dir: str | Path) -> dict[str, Any]:
             }
         )
     evaluation = _load_json(d / "eval.json")
+    governance = _load_json(d / "governance.json")
+    verdict = (governance or {}).get("verdict")
+    if verdict and verdict.get("ok") and (cites.get("unchecked") or cites.get("incomplete")):
+        # The save stopped before the citation check was stored: this verdict is about a check
+        # that citations.json does not confirm.
+        governance = {k: v for k, v in governance.items() if k != "verdict"}
     return {
         "entity": entity,
         "note_html": _render_note_html(note),
         "citations": {
             k: cites.get(k)
-            for k in ("ok", "cited", "dangling", "unused", "unsupported", "uncited", "coverage")
+            for k in (
+                "ok",
+                "cited",
+                "dangling",
+                "unused",
+                "unsupported",
+                "uncited",
+                "empty",
+                "incomplete",
+                "unchecked",
+                "coverage",
+            )
         },
         "ledger": ledger,
         "tradecraft": _load_json(d / "tradecraft.json"),
-        "governance": _load_json(d / "governance.json"),
+        "governance": governance,
         "subgraph": _load_json(d / "subgraph.json"),
         "reconciliation": _extract_reconciliation(note),
         "utilization": context_utilization(note, ledger),
@@ -813,9 +830,10 @@ if(cov && cov.after!=null){
 }
 $("#dash").innerHTML = [
   stat(c.ok?"ok":"bad","Citation gate", c.ok?'<span class="pill ok">PASS</span>':'<span class="pill bad">FAIL</span>',
-       `${nCited} cited · ${nUncited} uncited · ${nDangling} dangling`,
+       c.unchecked?"not checked":c.incomplete?"the run stopped before the note was finished":c.empty?"the note is empty":`${nCited} cited · ${nUncited} uncited · ${nDangling} dangling`,
        "Does every claim in the note carry a [cite] that resolves to real retrieved evidence? "
-       +"FAIL = a claim is uncited, or cites evidence that isn't in the ledger (dangling)."),
+       +"FAIL = a claim is uncited, or cites evidence that isn't in the ledger (dangling), "
+       +"or the note is empty, unfinished, or not checked."),
   covStat,
   stat("","Evidence calls", DATA.ledger.length, `${new Set(DATA.ledger.map(e=>e.source)).size} source(s) engaged`,
        "How many times the agent queried an evidence store (graph / relational / text) to ground "

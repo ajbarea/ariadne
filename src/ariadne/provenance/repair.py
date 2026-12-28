@@ -17,7 +17,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from ariadne.provenance.citations import citation_coverage, validate_citations
+from ariadne.provenance.citations import citation_coverage, is_revision_of, validate_citations
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -91,6 +91,7 @@ class RepairOutcome:
     coverage_before: CoverageStats
     coverage_after: CoverageStats
     passes_run: int
+    unused: tuple[str, ...] = ()  # why a pass left the note as it was, one entry per such pass
 
 
 async def repair_citations_loop(
@@ -105,17 +106,28 @@ async def repair_citations_loop(
 
     Only recall (``uncited``) is repaired; ``dangling`` / ``unsupported`` are surfaced
     in the returned report, not rewritten. The gate decides when to stop, so the loop
-    cannot talk itself out of a correct note the way an LLM self-judge would. Returns
+    cannot talk itself out of a correct note the way an LLM self-judge would. A call that
+    fails, or an answer that is no longer the same note (``is_revision_of``), spends its pass
+    and leaves the note as it was: the draft is paid for and must outlive its repair. Returns
     the raw-vs-repaired coverage so the gain is a measured number (ADR-0023).
     """
     coverage_before = citation_coverage(note)
     report = validate_citations(note, ledger, verifier=verifier)
     passes_run = 0
+    unused: list[str] = []
     for _ in range(max_passes):
         if report.ok or not report.uncited:
             break
-        note = await repair_citations(note, ledger, report.uncited, call_llm=call_llm)
         passes_run += 1
+        try:
+            revised = await repair_citations(note, ledger, report.uncited, call_llm=call_llm)
+        except Exception as exc:
+            unused.append(f"the call failed: {exc}")
+            continue
+        if not is_revision_of(note, revised):
+            unused.append("the answer was not the same note")
+            continue
+        note = revised
         report = validate_citations(note, ledger, verifier=verifier)
     return RepairOutcome(
         note=note,
@@ -123,4 +135,5 @@ async def repair_citations_loop(
         coverage_before=coverage_before,
         coverage_after=citation_coverage(note),
         passes_run=passes_run,
+        unused=tuple(unused),
     )

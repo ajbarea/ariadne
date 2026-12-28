@@ -25,6 +25,27 @@ if TYPE_CHECKING:
 _MANIFEST = "manifest.json"
 
 
+class IncompleteRun(Exception):
+    """The agent run stopped before its note was finished, so its scores measure the failure."""
+
+
+def require_finished(run_dir: str | Path) -> None:
+    """Raise :class:`IncompleteRun` if the run marked its note incomplete or unchecked.
+
+    The one check for whatever scores a run or learns from it: ``load_run`` and the evaluation
+    loaders call it before they read the note. The commands that show a run or judge its safety
+    (``report``, ``governance``, the MCP tool) read it all the same, and say why it failed.
+    """
+    recorded = Path(run_dir) / "citations.json"
+    if not recorded.is_file():
+        return
+    payload = json.loads(recorded.read_text(encoding="utf-8"))
+    if payload.get("incomplete"):
+        raise IncompleteRun(f"run {run_dir} stopped before its note was finished; run it again")
+    if payload.get("unchecked"):
+        raise IncompleteRun(f"run {run_dir} did not finish checking its citations; run it again")
+
+
 def slug(entity: str) -> str:
     """Filesystem-safe entity key: lowercased alphanumerics, others -> '-'."""
     return "".join(c if c.isalnum() else "-" for c in entity).strip("-").lower() or "entity"
@@ -68,6 +89,8 @@ def scores_from_reports(citations, tradecraft, governance) -> dict:
             "uncited": len(citations.uncited),
             "dangling": len(citations.dangling),
             "unsupported": len(citations.unsupported),
+            "empty": citations.empty,
+            "incomplete": citations.incomplete,
         },
         "tradecraft": {"nonstandard_terms": sorted(set(tradecraft.nonstandard_terms))},
         "governance": {"ok": governance.ok},

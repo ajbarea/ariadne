@@ -18,6 +18,7 @@ import os
 import sys
 import time
 import traceback
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -51,7 +52,12 @@ from ariadne.observability import (
     workup_span,
 )
 from ariadne.preflight import workup_preflight
-from ariadne.provenance.citations import citation_coverage, validate_citations
+from ariadne.provenance.citations import (
+    CitationReport,
+    citation_coverage,
+    extract_citations,
+    validate_citations,
+)
 from ariadne.provenance.governance import audit_read_only
 from ariadne.provenance.hook import make_provenance_hook
 from ariadne.provenance.ledger import ProvenanceLedger
@@ -61,6 +67,7 @@ from ariadne.provenance.tradecraft import lint_estimative_language
 from ariadne.relational.postgres_server import RELATIONAL_TOOLS, postgres_stdio_config
 from ariadne.report.note import write_outputs
 from ariadne.runs import (
+    IncompleteRun,
     build_workup_manifest,
     current_trace_hex,
     merge_scores,
@@ -680,7 +687,8 @@ def _make_ratify_runner(*, with_sql: bool, with_semantic: bool):
 
 def _make_ratify_scorer():
     """The live scorer: score a trial against the planted-needle fixture, persisting its eval.json
-    (the same eval `ariadne eval` runs — the single scorer; `compare` only reads the output)."""
+    (the same eval `ariadne eval` runs — the single scorer; `compare` only reads the output).
+    An incomplete trial raises here, before the next trial is paid for."""
     from ariadne.evaluation.needle import FIXTURES, score_workup_dir
 
     def scorer(run_dir, fixture: str) -> None:
@@ -848,14 +856,7 @@ def _load_unified_verdict(workup_dir: Path, governance: GovernanceReport):
     if not cit_path.exists():
         return None
     cit = json.loads(cit_path.read_text(encoding="utf-8"))
-    citations = CitationReport(
-        ok=cit.get("ok", False),
-        cited=cit.get("cited", []),
-        dangling=cit.get("dangling", []),
-        unused=cit.get("unused", []),
-        uncited=cit.get("uncited", []),
-        unsupported=cit.get("unsupported", []),
-    )
+    citations = CitationReport.from_payload(cit)
     cov_block = cit.get("coverage")
     coverage = (
         CoverageStats(
@@ -900,7 +901,15 @@ def _run_governance(workup_dir: str) -> int:
     if not ledger_path.exists():
         print(f"No provenance.jsonl in {workup_dir!r} — nothing to audit.", file=sys.stderr)
         return 2
-    report = audit_read_only(ProvenanceLedger.read_jsonl(ledger_path))
+    try:
+        entries = ProvenanceLedger.read_jsonl(ledger_path)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        print(
+            f"GOVERNANCE FAILED — {workup_dir}: cut-off evidence row in {ledger_path.name} ({exc}).",
+            file=sys.stderr,
+        )
+        return 2
+    report = audit_read_only(entries)
     verdict = _load_unified_verdict(Path(workup_dir), report)
 
     if verdict is not None:
@@ -997,6 +1006,7 @@ def _validate_profile(
         print(f"No validation case registered for dataset {dataset!r}.", file=sys.stderr)
         return 2
     run = runner or run_workup
+    print("Each attempt is scored, then its folder is deleted.", file=sys.stderr)
     all_pass = True
     for ds, entity, fixture in cases:
         grounded = False
@@ -1017,6 +1027,8 @@ def _validate_profile(
                     grounded = True
                     print(f"  {ds:<10} PASS (attempt {attempt}/{attempts}) — {detail}")
                     break
+            except IncompleteRun as exc:
+                detail = str(exc)
             finally:
                 shutil.rmtree(out_root, ignore_errors=True)
         if not grounded:
@@ -1158,18 +1170,32 @@ def build_repair_options(model: str | None) -> ClaudeAgentOptions:
 
 
 def make_repair_caller(model: str | None) -> Callable[[str], Awaitable[str]]:
-    """Return an injected ``call_llm`` that runs one tool-less repair query (P-Cite)."""
+    """Return an injected ``call_llm`` that runs one tool-less repair query (P-Cite).
+
+    It raises when the query failed: the SDK puts an API error's own text in ``result``, which must
+    not pass for an answer. An error after a finished answer does not lose the answer.
+    """
     options = build_repair_options(model)
 
     async def _call(prompt: str) -> str:
         parts: list[str] = []
-        result_text: str | None = None
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
-                parts.extend(b.text for b in message.content if isinstance(b, TextBlock))
-            elif isinstance(message, ResultMessage):
-                result_text = message.result
-        return (result_text or "\n".join(parts)).strip()
+        answer: str | None = None
+        failure: str | None = None
+        try:
+            async for message in query(prompt=prompt, options=options):
+                if isinstance(message, AssistantMessage):
+                    parts.extend(b.text for b in message.content if isinstance(b, TextBlock))
+                elif isinstance(message, ResultMessage):
+                    if message.is_error:
+                        failure = message.result or message.subtype
+                    else:
+                        answer = message.result or "\n".join(parts)
+        except Exception:
+            if answer is None:
+                raise
+        if answer is None and failure is not None:
+            raise RuntimeError(failure)
+        return (answer or "\n".join(parts)).strip()
 
     return _call
 
@@ -1192,6 +1218,53 @@ def workup_exit_code(
     if had_error or not citations_ok:
         return 1
     return 0
+
+
+DRAFT_NAME = "draft.md"  # the note as the agent wrote it, kept when a repair replaced it
+RESULTS_NAME = "results.md"  # every finished result, kept when a run gave more than one
+
+
+def _pick_result(results: list[str]) -> str | None:
+    """Return the last finished result holding a citation, else the last non-empty one."""
+    for text in reversed(results):
+        if extract_citations(text):
+            return text
+    for text in reversed(results):
+        if text.strip():
+            return text
+    return results[-1] if results else None
+
+
+def _save_draft(
+    out_dir: Path, entity: str, note: str, ledger: ProvenanceLedger, *, incomplete: bool = False
+) -> None:
+    """Put the note and its evidence on disk before repair or verification, which may fail."""
+    if incomplete:
+        report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
+    else:
+        report = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+    try:
+        write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
+    except BaseException:
+        print(f"Saving the draft failed; any written files are in {out_dir}", file=sys.stderr)
+        raise
+
+
+def _save_results(out_dir: Path, results: list[str]) -> None:
+    """Save all finished, non-empty results in order when more than one arrived."""
+    non_empty = [r for r in results if r.strip()]
+    if len(non_empty) <= 1:
+        return
+    from ariadne.provenance.ledger import write_atomic
+
+    dest = out_dir / RESULTS_NAME
+    body = "\n\n".join(f"## Result {i}\n\n{text}" for i, text in enumerate(non_empty, 1)) + "\n"
+    try:
+        write_atomic(dest, body)
+    except BaseException:
+        print(f"Saving finished results failed; the run is in {out_dir}", file=sys.stderr)
+        raise
+    print(f"Multiple finished results arrived; all {len(non_empty)} are in {dest}", file=sys.stderr)
 
 
 async def run_workup(
@@ -1232,6 +1305,7 @@ async def run_workup(
     prompt = f"Run entity workup on: {entity}"
 
     note_parts: list[str] = []
+    results: list[str] = []
     result_text: str | None = None
     had_error: bool = False
     result_cost: float | None = None
@@ -1240,31 +1314,76 @@ async def run_workup(
     skills_seen: set[str] = set()  # which Agent Skills fired (ADR-0034's SkillTester gate)
     with workup_span(entity, dataset, semantic=with_semantic, sql=with_sql):
         started = time.monotonic()
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
-                note_parts.extend(
-                    block.text for block in message.content if isinstance(block, TextBlock)
-                )
-                # Hooks never fire for Skill (it is prompt-expansion, not a piped tool —
-                # anthropics/claude-code#43630), so read the invocation off the stream here.
-                skills_seen |= skill_invocations(message.content)
-            elif isinstance(message, ResultMessage):
-                result_text = message.result
-                had_error = bool(getattr(message, "is_error", False))
-                result_cost = message.total_cost_usd
-                result_usage = message.usage
-                result_model_usage = message.model_usage
+        out_dir = run_dir(out_root, dataset, entity, trace_hex=current_trace_hex())
+        try:
+            async for message in query(prompt=prompt, options=options):
+                if isinstance(message, AssistantMessage):
+                    if message.error is None:  # else the text is the API's error, not the note
+                        note_parts.extend(
+                            block.text for block in message.content if isinstance(block, TextBlock)
+                        )
+                    # Hooks never fire for Skill (it is prompt-expansion, not a piped tool —
+                    # anthropics/claude-code#43630), so read the invocation off the stream here.
+                    skills_seen |= skill_invocations(message.content)
+                elif isinstance(message, ResultMessage):
+                    had_error = message.is_error
+                    if not message.is_error and message.result is not None:
+                        results.append(message.result)
+                        result_text = _pick_result(results)
+                    if message.total_cost_usd is not None:
+                        result_cost = message.total_cost_usd
+                    if message.usage is not None:
+                        result_usage = message.usage
+                    if message.model_usage is not None:
+                        result_model_usage = message.model_usage
+        except BaseException as exc:
+            # The text so far is paid for. A finished note is kept as it is; a partial one is kept
+            # and marked. With no text there is nothing to keep, and the error is the whole story.
+            if result_text is None and not note_parts:
+                raise
+            if not isinstance(exc, Exception):  # Ctrl-C or a cancelled call: save, then stop
+                note = (result_text or "\n".join(note_parts)).strip()
+                _save_draft(out_dir, entity, note, ledger, incomplete=result_text is None)
+                _save_results(out_dir, results)
+                print(f"The run was interrupted; its text is in {out_dir}", file=sys.stderr)
+                raise
+            had_error = True
+            print(f"agent run failed: {exc}", file=sys.stderr)
+        incomplete = had_error and result_text is None
         note = (result_text or "\n".join(note_parts)).strip()
-        if repair:
-            outcome = await repair_citations_loop(
-                note, ledger, call_llm=make_repair_caller(prof.model), verifier=verifier
-            )
+        _save_draft(out_dir, entity, note, ledger, incomplete=incomplete)
+        _save_results(out_dir, results)
+        if repair and not incomplete:
+            try:
+                outcome = await repair_citations_loop(
+                    note, ledger, call_llm=make_repair_caller(prof.model), verifier=verifier
+                )
+            except BaseException:
+                print(
+                    f"Citation repair was interrupted; the draft is in {out_dir}", file=sys.stderr
+                )
+                raise
+            for reason in outcome.unused:
+                print(f"Citation repair pass not used: {reason}", file=sys.stderr)
+            if outcome.note != note:  # the check compares structure, not meaning: keep both
+                try:
+                    (out_dir / DRAFT_NAME).write_text(note, encoding="utf-8")
+                except BaseException:
+                    print(f"Saving the draft failed; the run is in {out_dir}", file=sys.stderr)
+                    raise
+                print(f"Citation repair changed the note; the draft is in {out_dir / DRAFT_NAME}")
             note, report = outcome.note, outcome.report
             coverage_before = outcome.coverage_before
             coverage_after = outcome.coverage_after
             repair_passes = outcome.passes_run
         else:
-            report = validate_citations(note, ledger, verifier=verifier)
+            try:
+                report = validate_citations(note, ledger, verifier=verifier)
+            except BaseException:
+                print(f"Citation check was interrupted; the note is in {out_dir}", file=sys.stderr)
+                raise
+            if incomplete:
+                report = replace(report, ok=False, incomplete=True)
             coverage_before = None
             coverage_after = citation_coverage(note)
             repair_passes = None
@@ -1282,28 +1401,31 @@ async def run_workup(
             profile=prof,
         )
         trace_hex = current_trace_hex()
-        out_dir = run_dir(out_root, dataset, entity, trace_hex=trace_hex)
-        write_outputs(
-            out_dir,
-            entity=entity,
-            note=note,
-            ledger=ledger,
-            report=report,
-            tradecraft=tradecraft,
-            governance=governance,
-            profile=prof,
-            coverage_before=coverage_before,
-            coverage_after=coverage_after,
-            repair_passes=repair_passes,
-        )
-        # Additive: persist the traversed entity neighborhood (for the report's
-        # network view) + render the self-contained interactive report alongside
-        # the existing artifacts (ADR-0017); never replaces note.md or the JSON.
-        from ariadne.graph.subgraph import write_subgraph
-        from ariadne.report.html import write_report
+        try:
+            write_outputs(
+                out_dir,
+                entity=entity,
+                note=note,
+                ledger=ledger,
+                report=report,
+                tradecraft=tradecraft,
+                governance=governance,
+                profile=prof,
+                coverage_before=coverage_before,
+                coverage_after=coverage_after,
+                repair_passes=repair_passes,
+            )
+            # Additive: persist the traversed entity neighborhood (for the report's
+            # network view) + render the self-contained interactive report alongside
+            # the existing artifacts (ADR-0017); never replaces note.md or the JSON.
+            from ariadne.graph.subgraph import write_subgraph
+            from ariadne.report.html import write_report
 
-        write_subgraph(out_dir, entity, os.environ)
-        write_report(out_dir)
+            write_subgraph(out_dir, entity, os.environ)
+            write_report(out_dir)
+        except BaseException:
+            print(f"Writing outputs was interrupted; the note is in {out_dir}", file=sys.stderr)
+            raise
 
     print(
         f"Wrote {out_dir}/note.md + report.html ({len(ledger.entries)} graph calls cited) "
@@ -1332,9 +1454,7 @@ async def run_workup(
         print("agent run reported an error", file=sys.stderr)
     if not report.ok:
         print(
-            f"Citation check FAILED — dangling: {report.dangling} · "
-            f"uncited claims: {len(report.uncited)} · "
-            f"unsupported claims: {len(report.unsupported)}",
+            f"Citation check FAILED — {' · '.join(report.problems)}",
             file=sys.stderr,
         )
     code = workup_exit_code(
@@ -1398,7 +1518,12 @@ def _logged(args: argparse.Namespace) -> int:
     """
     asked = {k: getattr(args, k) for k in ("dataset", "profile", "workup_dir") if hasattr(args, k)}
     with applog.unit(log, "command.ended", command=args.command, **asked) as facts:
-        facts["exit_code"] = code = _dispatch(args)
+        try:
+            code = _dispatch(args)
+        except IncompleteRun as exc:
+            print(f"Cannot {args.command}: {exc}", file=sys.stderr)
+            code = 2
+        facts["exit_code"] = code
     return code
 
 

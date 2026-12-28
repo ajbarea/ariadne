@@ -6,14 +6,23 @@ and git history.
 
 ## Now
 
-Branch fix/ratify-and-empty-notes: `ratify --apply` cannot lose a skill (#108), and any drop in
-`grounded` or `citation_coverage` rejects, as does losing the score (#110, ADR-0031). `distil` no
-longer overwrites a folder. Verify: `uv run pytest tests/unit/test_ratify.py
-tests/unit/test_cli_ratify.py tests/unit/test_netcheck.py tests/unit/test_cli_distil.py`. The first
-two reviews' findings are fixed. Next: a check of the last changes, then merge.
+Branch fix/empty-notes: an empty note fails the citation check, a repair answer is used only while it
+is still the same note (including keeping unflagged line endings intact, keeping unflagged sentences
+whole where they meet flagged ones on the same line, disallowing underscore emphasis removal, and
+allowing deleting flagged lines ending in asterisk emphasis), a run that stops early or fails before
+checking citations keeps its text on disk (marked `incomplete` or `unchecked` with `citations.json`
+ordered so any stopped save leaves `require_finished` refusing and `governance` failing, and
+`provenance.jsonl` written atomically; `report` shows no passing banner for such a run), `governance` names a cut-off evidence row instead of
+crashing, failures on the first save or `draft.md` print the run folder, a late error or
+empty/background result keeps the last cited or non-empty finished note along with its recorded cost
+and usage (saving all non-empty finished results to `results.md` when more than one arrives, a file the MCP tool keeps and names),
+`--no-repair` prints its folder on failure or interrupt, and the MCP `workup` tool names a failed
+check above the note (#109, ADR-0022). Verify: `make lint && make test-unit` (and `uv run pytest
+tests/unit/test_workup_note_kept.py tests/unit/test_citation_repair.py tests/unit/test_mcp_server.py
+tests/unit/test_note_outputs.py tests/unit/test_cli_governance.py tests/unit/test_citation_validate.py`).
+Next: one check of the last fixes, then merge.
 
-Branch feat/shared-logger-654: the CLI and the MCP server log through techne's shared logger
-(ajbarea/techne#654).
+The shared logger (ajbarea/techne#654), merged in #105:
 
 - `src/ariadne/applog.py` is techne's copy: never edit it here, run techne's `sync_logger.py` instead.
 - `observability.setup_logging` sets it up for both; `cli._logged` writes one line per command, and
@@ -22,7 +31,6 @@ Branch feat/shared-logger-654: the CLI and the MCP server log through techne's s
   their errors. It covers what the environment and the command line hold, in any variable.
 - `index` leaves by `os._exit`, and so does a command that loaded torch: no `process.stop`.
 - `__version__` now comes from the installed package (it said 0.1.0).
-- Reviewed twice; the last fix has tests and no third review. Next: merge.
 
 ## Done
 

@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from ariadne.profiles import Profile  # noqa: TC001
-from ariadne.provenance.citations import CitationReport, CoverageStats  # noqa: TC001
+from ariadne.provenance.citations import CitationReport, CoverageStats
 from ariadne.provenance.governance import GovernanceReport  # noqa: TC001
-from ariadne.provenance.ledger import ProvenanceLedger  # noqa: TC001
+from ariadne.provenance.ledger import ProvenanceLedger, write_atomic as _write_atomic
 from ariadne.provenance.tradecraft import TradecraftReport  # noqa: TC001
 
 
@@ -58,16 +59,22 @@ def write_outputs(
     coverage gain (ADR-0023)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "note.md").write_text(note, encoding="utf-8")
-    ledger.write_jsonl(out_dir / "provenance.jsonl")
-    payload = {"entity": entity, **asdict(report)}
+    cit_payload: dict[str, Any] = {"entity": entity, **asdict(report)}
     if coverage_after is not None:
-        payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
-    (out_dir / "citations.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        cit_payload["coverage"] = _coverage_payload(coverage_before, coverage_after, repair_passes)
+    cit_path = out_dir / "citations.json"
+    finished = not (report.unchecked or report.incomplete)
+    # A finished check is written last. Until then the folder says "unchecked", also when it held
+    # an earlier checked run: a stopped save must not put a new note beside an old "ok".
+    first = cit_payload
+    if finished:
+        unchecked = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+        first = {"entity": entity, **asdict(unchecked)}
+    _write_atomic(cit_path, json.dumps(first, indent=2))
+    _write_atomic(out_dir / "note.md", note)
+    _write_atomic(out_dir / "provenance.jsonl", ledger.to_jsonl())
     if tradecraft is not None:
-        (out_dir / "tradecraft.json").write_text(
-            json.dumps(asdict(tradecraft), indent=2), encoding="utf-8"
-        )
+        _write_atomic(out_dir / "tradecraft.json", json.dumps(asdict(tradecraft), indent=2))
     if governance is not None:
         payload = asdict(governance)
         if profile is not None:
@@ -89,4 +96,6 @@ def write_outputs(
                 tradecraft=tradecraft,
                 egress=profile.egress,
             ).to_payload()
-        (out_dir / "governance.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_atomic(out_dir / "governance.json", json.dumps(payload, indent=2))
+    if finished:
+        _write_atomic(cit_path, json.dumps(cit_payload, indent=2))

@@ -8,9 +8,23 @@ The agent cites facts as ``[cite:gN]``; the citation validator checks coverage.
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+
+def write_atomic(path: str | Path, content: str) -> None:
+    """Write ``content`` to a temp file in the same folder, then replace ``path``."""
+    target = Path(path)
+    tmp = target.parent / f".{target.name}.{secrets.token_hex(4)}.tmp"
+    try:
+        with tmp.open("x", encoding="utf-8") as fh:
+            fh.write(content)
+        tmp.replace(target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 class ProvenanceLedger:
@@ -45,15 +59,27 @@ class ProvenanceLedger:
     def has(self, cite_id: str) -> bool:
         return any(e["id"] == cite_id for e in self._entries)
 
+    def to_jsonl(self) -> str:
+        """Serialize the ledger entries as newline-delimited JSON."""
+        return "".join(json.dumps(entry) + "\n" for entry in self._entries)
+
     def write_jsonl(self, path: str | Path) -> None:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8") as fh:
-            for entry in self._entries:
-                fh.write(json.dumps(entry) + "\n")
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(target, self.to_jsonl())
 
     @staticmethod
     def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
         """Load the entries written by ``write_jsonl`` (skips blank lines)."""
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
-        return [json.loads(line) for line in lines if line.strip()]
+        target = Path(path)
+        entries: list[dict[str, Any]] = []
+        for lineno, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise json.JSONDecodeError(
+                    f"{target.name}:{lineno}: {exc.msg}", exc.doc, exc.pos
+                ) from exc
+        return entries
