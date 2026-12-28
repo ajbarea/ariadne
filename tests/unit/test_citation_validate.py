@@ -388,4 +388,7 @@ def test_a_report_names_each_problem_and_survives_its_json() -> None:
 
 def test_a_payload_written_before_the_empty_flag_still_loads() -> None:
     old = {"ok": True, "cited": ["g1"], "dangling": [], "unused": []}
-    assert CitationReport.from_payload(old).empty is False
+    loaded = CitationReport.from_payload(old)
+    assert loaded.empty is False
+    assert loaded.incomplete is False
+    assert loaded.unchecked is False

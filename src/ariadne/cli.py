@@ -52,7 +52,7 @@ from ariadne.observability import (
     workup_span,
 )
 from ariadne.preflight import workup_preflight
-from ariadne.provenance.citations import citation_coverage, validate_citations
+from ariadne.provenance.citations import CitationReport, citation_coverage, validate_citations
 from ariadne.provenance.governance import audit_read_only
 from ariadne.provenance.hook import make_provenance_hook
 from ariadne.provenance.ledger import ProvenanceLedger
@@ -1216,11 +1216,9 @@ def _save_draft(
     """Put the note and its evidence on disk before repair or verification, which may fail."""
     if incomplete:
         report = replace(validate_citations(note, ledger), ok=False, incomplete=True)
-        write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
-        return
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "note.md").write_text(note, encoding="utf-8")
-    ledger.write_jsonl(out_dir / "provenance.jsonl")
+    else:
+        report = CitationReport(ok=False, cited=[], dangling=[], unused=[], unchecked=True)
+    write_outputs(out_dir, entity=entity, note=note, ledger=ledger, report=report)
 
 
 async def run_workup(

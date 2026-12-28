@@ -307,7 +307,39 @@ async def test_an_interrupt_after_the_note_was_finished_keeps_it_unmarked(
         await cli.run_workup("Halberd", str(tmp_path), {})
     (note,) = tmp_path.rglob("note.md")
     assert note.read_text(encoding="utf-8") == _DRAFT
-    assert not (note.parent / "citations.json").exists()
+    recorded = json.loads((note.parent / "citations.json").read_text(encoding="utf-8"))
+    assert recorded["ok"] is False
+    assert recorded["incomplete"] is False
+    assert recorded["unchecked"] is True
+    assert _run_governance(str(note.parent)) == 1
+    with pytest.raises(IncompleteRun):
+        from ariadne.runs import require_finished
+
+        require_finished(note.parent)
+
+
+async def test_an_unchecked_run_says_not_checked_and_is_replaced_on_final_write(
+    tmp_path, monkeypatch
+) -> None:
+    from ariadne.report.html import extract_report_data, render_report
+
+    monkeypatch.setattr(cli, "query", _interrupted(KeyboardInterrupt, _result(_PART)))
+    with pytest.raises(KeyboardInterrupt):
+        await cli.run_workup("Halberd", str(tmp_path), {})
+    (note,) = tmp_path.rglob("note.md")
+    run_dir = note.parent
+    data = extract_report_data(run_dir)
+    assert data["citations"]["unchecked"] is True
+    html = render_report(run_dir)
+    assert '"unchecked": true' in html
+    assert '"not checked"' in html
+    assert cli.main(["eval", str(run_dir)]) == 2
+
+    # When a run finishes normally, the final write replaces the unchecked citations.json.
+    code, _, citations = await _run(tmp_path / "full", monkeypatch, [_result(_PART)])
+    assert code == 1
+    assert citations["dangling"] == ["g1"]
+    assert citations["unchecked"] is False
 
 
 async def test_an_interrupt_before_any_text_leaves_no_folder(tmp_path, monkeypatch) -> None:
@@ -399,11 +431,18 @@ async def test_entailment_failure_keeps_the_note_on_disk(
     assert note.read_text(encoding="utf-8") == _PART
     assert (note.parent / "provenance.jsonl").is_file()
     citations = note.parent / "citations.json"
+    recorded = json.loads(citations.read_text(encoding="utf-8"))
+    assert recorded["ok"] is False
     if expect_incomplete:
-        recorded = json.loads(citations.read_text(encoding="utf-8"))
-        assert recorded["ok"] is False and recorded["incomplete"] is True
+        assert recorded["incomplete"] is True
     else:
-        assert not citations.exists()
+        assert recorded["incomplete"] is False
+        assert recorded["unchecked"] is True
+        assert _run_governance(str(note.parent)) == 1
+        with pytest.raises(IncompleteRun):
+            from ariadne.runs import require_finished
+
+            require_finished(note.parent)
 
 
 async def test_a_late_error_result_keeps_the_finished_note(tmp_path, monkeypatch) -> None:

@@ -134,7 +134,7 @@ def _citations_axis(citations: CitationReport, coverage: CoverageStats | None) -
         pct = f"{round(coverage.fraction * 100)}% coverage"
     if citations.ok:
         detail = f"every claim grounded · {pct}"
-    elif citations.empty or citations.incomplete:
+    elif citations.empty or citations.incomplete or citations.unchecked:
         detail = " · ".join(citations.problems)
     else:
         n_uncited = len(citations.uncited)

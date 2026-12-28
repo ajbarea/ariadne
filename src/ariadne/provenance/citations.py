@@ -78,11 +78,14 @@ class CitationReport:
     )  # claims the cited evidence does not entail
     empty: bool = False  # the note has no text outside its headings (failure)
     incomplete: bool = False  # the agent run stopped before it finished the note (failure)
+    unchecked: bool = False  # the citation check has not run yet (failure)
 
     @property
     def problems(self) -> list[str]:
         """What failed, one short phrase each; empty when the note passed."""
         found: list[str] = []
+        if self.unchecked:
+            found.append("the citations were not checked")
         if self.empty:
             found.append("the note is empty")
         if self.incomplete:
@@ -107,6 +110,7 @@ class CitationReport:
             unsupported=payload.get("unsupported", []),
             empty=payload.get("empty", False),
             incomplete=payload.get("incomplete", False),
+            unchecked=payload.get("unchecked", False),
         )
 
 
