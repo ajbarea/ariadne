@@ -338,6 +338,7 @@ def _plain(text: str) -> str:
 _LINE_MARKS = {
     kind: chr(0xFDD0 + i) for i, kind in enumerate(("fence", "code", "header", "exempt", "table"))
 }
+_SENT_MARK = chr(0xFDD0 + len(_LINE_MARKS))
 
 
 def _plain_text(note: str, *, cut: bool = False) -> list[str]:
@@ -345,7 +346,8 @@ def _plain_text(note: str, *, cut: bool = False) -> list[str]:
 
     Each line starts with a newline and the mark of its kind, so text that moves into a heading, a
     table or a code block no longer matches. A line that ends in an unflagged piece also ends with a
-    newline, so a blank after it cannot alter the end of that line.
+    newline, so a blank after it cannot alter the end of that line. Every unflagged sentence is
+    wrapped in ``_SENT_MARK`` so a blank next to it on the same line cannot merge into it.
     """
     pieces = [""]
     for kind, raw in _iter_lines(note, _EXEMPT_SECTION_KEYWORDS):
@@ -366,7 +368,7 @@ def _plain_text(note: str, *, cut: bool = False) -> list[str]:
                 if blank:
                     pieces.append("")
                 else:
-                    pieces[-1] += text
+                    pieces[-1] += _SENT_MARK + text + _SENT_MARK
             if kept and not kept[-1][1]:
                 pieces[-1] += "\n"
     return pieces

@@ -444,3 +444,199 @@ def test_good_repairs_at_line_boundaries_still_pass(draft: str, replacement: str
     lines = [replacement if line == "- Bob runs it" else line for line in draft.splitlines()]
     revised = "\n".join(line for line in lines if line)
     assert is_revision_of(draft, revised) is True
+
+
+@pytest.mark.parametrize(
+    ("draft", "bad"),
+    [
+        (
+            "- Halberd moved $5 [cite:g1]. Bob runs it.",
+            "- Halberd moved $5.7 million [cite:g1]. Bob runs it [cite:g2].",
+        ),
+        (
+            "- Halberd moved $5 [cite:g1]. Bob runs it.",
+            "- Halberd moved $5.7 million [cite:g1].",
+        ),
+        (
+            "- Bob runs it. 5 accounts cannot be verified.",
+            "- Bob runs it [cite:g1]. 15 accounts cannot be verified.",
+        ),
+        (
+            "- Bob runs it. Halberd's role cannot be verified.",
+            "- Bob denies that Halberd's role cannot be verified [cite:g1].",
+        ),
+        (
+            "- Bob runs it. His ties are:",
+            "- Bob runs it [cite:g1]. Not his ties are:",
+        ),
+        (
+            "- Halberd moved $5 [cite:g1]. Bob runs it.",
+            "- Halberd moved $5 [cite:g1] and Bob runs it [cite:g2].",
+        ),
+    ],
+    ids=[
+        "5-to-5.7m",
+        "5-to-5.7m-deleted",
+        "5-to-15",
+        "prefix-neg",
+        "prefix-lead-in",
+        "merged-with-flagged",
+    ],
+)
+def test_a_repair_cannot_alter_an_unflagged_sentence_beside_a_flagged_one(
+    draft: str, bad: str
+) -> None:
+    assert is_revision_of(draft, bad) is False
+
+
+@pytest.mark.parametrize(
+    ("draft", "marker"),
+    [
+        (
+            "- Halberd is cleared [cite:g1].\n- Bob runs it. 5 accounts cannot be verified.",
+            "before",
+        ),
+        ("- Halberd moved $5 [cite:g1]. Bob runs it.", "after"),
+        ("- Halberd moved $5 [cite:g1]. Bob runs it. 5 accounts cannot be verified.", "between"),
+    ],
+    ids=["before", "after", "between"],
+)
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "Bob runs it [cite:g2].",
+        "It is likely that Bob runs it [cite:g2].",
+        "",
+        "Bob runs it [cite:g2]. Also Wren helps [cite:g2].",
+    ],
+    ids=["cite", "soften", "delete", "split"],
+)
+def test_good_repairs_beside_unflagged_sentences_on_one_line_pass(
+    draft: str, marker: str, replacement: str
+) -> None:
+    if replacement:
+        revised = draft.replace("Bob runs it.", replacement)
+    else:
+        revised = draft.replace(" Bob runs it.", "").replace("Bob runs it. ", "")
+    assert is_revision_of(draft, revised) is True
+
+
+def test_fixed_seed_random_repairs_accept_good_and_refuse_bad() -> None:
+    import copy
+    import random
+    from dataclasses import dataclass
+
+    @dataclass
+    class _Seg:
+        t: str
+        e: str
+        f: bool
+        c: str
+
+    @dataclass
+    class _Line:
+        k: str
+        m: str
+        segs: list[_Seg | None]
+
+    rng = random.Random(116)  # noqa: S311 — deterministic test seed, not crypto
+    subjects = ["Halberd", "Bob", "Wren", "Dr. Voss", "**Mira**"]
+    verbs = ["runs", "paid", "leads", "wired $5 to"]
+    objects = ["the cell", "Orion", "12.5", "U.S. firms", "the front, i.e. a shell"]
+    marks = ["- ", "* ", "1. ", ""]
+
+    def make_sent() -> str:
+        return f"{rng.choice(subjects)} {rng.choice(verbs)} {rng.choice(objects)}"
+
+    def render_note(lines: list[_Line]) -> str:
+        out = []
+        for line in lines:
+            parts = []
+            for seg in line.segs:
+                if seg is None:
+                    continue
+                cite = f" {seg.c}" if seg.c else ""
+                parts.append(f"{seg.t}{cite}{seg.e}")
+            if parts:
+                out.append(line.m + " ".join(parts))
+        return "\n".join(out)
+
+    checked = 0
+    while checked < 80:
+        lines: list[_Line] = []
+        for _ in range(rng.randint(2, 4)):
+            kind = rng.random()
+            if kind < 0.15:
+                lines.append(_Line("h", "", [_Seg("## Findings", "", False, "")]))
+            elif kind < 0.45:
+                lines.append(
+                    _Line("p", rng.choice(marks), [_Seg(make_sent(), ".", False, "[cite:g1]")])
+                )
+            elif kind < 0.70:
+                lines.append(_Line("p", rng.choice(marks), [_Seg(make_sent(), ".", True, "")]))
+            else:
+                lines.append(
+                    _Line(
+                        "p",
+                        rng.choice(marks),
+                        [
+                            _Seg(make_sent(), ".", False, "[cite:g1]"),
+                            _Seg(make_sent(), ".", True, ""),
+                            _Seg("5 accounts cannot be verified", ".", False, ""),
+                        ],
+                    )
+                )
+        draft = render_note(lines)
+        flagged = [seg.t + seg.e for ln in lines for seg in ln.segs if seg is not None and seg.f]
+        if not flagged or len(find_uncited_claims(draft)) != len(flagged):
+            continue
+        checked += 1
+
+        good_lines = copy.deepcopy(lines)
+        for ln in good_lines:
+            for idx, seg in enumerate(ln.segs):
+                if seg is None or not seg.f:
+                    continue
+                op = rng.choice(["cite", "soften", "delete", "split", "splitline"])
+                if op == "cite":
+                    seg.c = "[cite:g2]"
+                elif op == "soften":
+                    seg.t = "It is likely that " + seg.t
+                    seg.c = "[cite:g2]"
+                elif op == "delete":
+                    ln.segs[idx] = None
+                elif op == "split":
+                    seg.t = f"{seg.t} [cite:g2]. Also {make_sent()}"
+                    seg.c = "[cite:g2]"
+                elif op == "splitline":
+                    seg.t = f"{seg.t} [cite:g2].\n- Also {make_sent()}"
+                    seg.c = "[cite:g2]"
+        good_note = render_note(good_lines)
+        if any(seg is not None for ln in good_lines for seg in ln.segs if ln.k == "p"):
+            assert is_revision_of(draft, good_note) is True, (draft, good_note)
+
+        bad_lines = copy.deepcopy(good_lines)
+        unflagged = [
+            (ln, i) for ln in bad_lines for i, s in enumerate(ln.segs) if s is not None and not s.f
+        ]
+        if not unflagged:
+            continue
+        ln, idx = rng.choice(unflagged)
+        seg = ln.segs[idx]
+        assert seg is not None
+        op = rng.choice(["append", "appendtail", "prefix", "drop"])
+        if op == "append":
+            seg.t += " of nothing"
+        elif op == "appendtail":
+            if ln.k == "h" or not seg.e:
+                continue
+            seg.e += "7 million."
+        elif op == "prefix":
+            if ln.k == "h":
+                continue
+            seg.t = "Never " + seg.t
+        elif op == "drop":
+            ln.segs[idx] = None
+        bad_note = render_note(bad_lines)
+        if bad_note != draft:
+            assert is_revision_of(draft, bad_note) is False, (op, draft, bad_note)
