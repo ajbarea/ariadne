@@ -381,3 +381,66 @@ def test_a_flagged_claim_may_start_with_code_or_a_mark(claim: str, rest: str) ->
 )
 def test_a_code_fence_follows_commonmark(note: str, uncited: list[str]) -> None:
     assert find_uncited_claims(note) == uncited
+
+
+@pytest.mark.parametrize(
+    ("draft", "bad"),
+    [
+        (
+            "- Halberd is cleared [cite:g1]\n- Bob runs it",
+            "- Halberd is cleared of nothing and guilty [cite:g1]\n- Bob runs it [cite:g1]",
+        ),
+        (
+            "- Count is 5 [cite:g1]\n- Bob runs it",
+            "- Count is 50 [cite:g1]\n- Bob runs it [cite:g1]",
+        ),
+        (
+            "## Findings\n- Bob runs it",
+            "## Findings are all fabricated\n- Bob runs it [cite:g1]",
+        ),
+        (
+            "| A | B |\n| --- | --- |\n| 1 | 2 |\n- Bob runs it",
+            "| A | B |\n| --- | --- |\n| 1 | 2 | extra |\n- Bob runs it [cite:g1]",
+        ),
+        (
+            "The main ties are:\n- Bob runs it",
+            "The main ties are: all fabricated\n- Bob runs it [cite:g1]",
+        ),
+        (
+            "Halberd leads the cell [cite:g1].\n- Bob runs it",
+            "Halberd leads the cell. And he lied [cite:g1].\n- Bob runs it [cite:g1]",
+        ),
+    ],
+    ids=["guilty", "5-to-50", "heading", "table-cell", "colon-lead-in", "after-cell-period"],
+)
+def test_a_repair_cannot_alter_the_end_of_the_line_before_a_flagged_line(
+    draft: str, bad: str
+) -> None:
+    assert is_revision_of(draft, bad) is False
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "- Bob runs it\n- Halberd is cleared [cite:g1]",
+        "- Halberd is cleared [cite:g1]\n- Bob runs it",
+        "- Halberd is cleared [cite:g1]\n## Findings\n- Bob runs it",
+        "Wren stayed [cite:g1].\n| Tie | Source |\n| --- | --- |\n| Wren | [cite:g1] |\n- Bob runs it",
+        "- Halberd is cleared [cite:g1]\n- Bob runs it\n- Wren stays [cite:g1]",
+    ],
+    ids=["first-line", "last-line", "after-heading", "after-table", "after-list"],
+)
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "- Bob runs it [cite:g1]",
+        "- Bob likely runs it [cite:g1]",
+        "",
+        "- Bob runs it [cite:g1].\n- He reports to HQ [cite:g1].",
+    ],
+    ids=["cited", "softened", "deleted", "split-in-two"],
+)
+def test_good_repairs_at_line_boundaries_still_pass(draft: str, replacement: str) -> None:
+    lines = [replacement if line == "- Bob runs it" else line for line in draft.splitlines()]
+    revised = "\n".join(line for line in lines if line)
+    assert is_revision_of(draft, revised) is True

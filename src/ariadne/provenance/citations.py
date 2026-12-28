@@ -340,23 +340,31 @@ def _plain_text(note: str, *, cut: bool = False) -> list[str]:
     """The note's plain text in one piece, or with ``cut``, in pieces split at each uncited claim.
 
     Each line starts with a newline and the mark of its kind, so text that moves into a heading, a
-    table or a code block no longer matches.
+    table or a code block no longer matches. A line that ends in an unflagged piece also ends with a
+    newline, so a blank after it cannot alter the end of that line.
     """
     pieces = [""]
     for kind, raw in _iter_lines(note, _EXEMPT_SECTION_KEYWORDS):
         if kind != "prose":
             line = _BULLET_RE.sub("", raw) if kind == "exempt" else raw
             pieces[-1] += "\n" + _LINE_MARKS[kind]
-            pieces[-1] += raw.strip() if kind == "code" else _plain(line)
+            pieces[-1] += (raw.strip() if kind == "code" else _plain(line)) + "\n"
         else:
-            kept = [(_plain(s), cut and covered is False) for s, covered in _judge(*_segment(raw))]
-            if any(text and not blank for text, blank in kept):
+            kept = [
+                (text, blank)
+                for s, covered in _judge(*_segment(raw))
+                for text, blank in [(_plain(s), cut and covered is False)]
+                if text or blank
+            ]
+            if any(not blank for _, blank in kept):
                 pieces[-1] += "\n"
             for text, blank in kept:
                 if blank:
                     pieces.append("")
                 else:
                     pieces[-1] += text
+            if kept and not kept[-1][1]:
+                pieces[-1] += "\n"
     return pieces
 
 
