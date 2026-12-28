@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from ariadne.cli import _run_distil, parse_args
 
 if TYPE_CHECKING:
@@ -82,3 +84,56 @@ def test_run_distil_refuses_an_uncertified_run(tmp_path, capsys) -> None:
     assert rc == 1
     assert "grounded" in capsys.readouterr().err.lower()
     assert not out.exists()
+
+
+@pytest.mark.parametrize("name", ["../escaped", "/abs/olute", "..", "a/b", ""])
+def test_run_distil_refuses_a_name_that_is_not_plain(tmp_path, capsys, name) -> None:
+    run_dir = _write_run(tmp_path)
+    before = sorted(tmp_path.rglob("*"))
+    rc = _run_distil(str(run_dir), out=str(tmp_path / "drafts"), name=name)
+    assert rc == 2
+    assert "name" in capsys.readouterr().err
+    assert sorted(tmp_path.rglob("*")) == before
+
+
+def test_run_distil_never_overwrites_an_existing_folder(tmp_path, capsys) -> None:
+    run_dir = _write_run(tmp_path)
+    skills = tmp_path / ".claude" / "skills"
+    installed = skills / "entity-workup"
+    installed.mkdir(parents=True)
+    (installed / "SKILL.md").write_text("MINE", encoding="utf-8")
+    rc = _run_distil(str(run_dir), out=str(skills), name="entity-workup")
+    assert rc == 2
+    assert str(installed) in capsys.readouterr().err
+    assert (installed / "SKILL.md").read_text(encoding="utf-8") == "MINE"
+    assert [p.name for p in installed.iterdir()] == ["SKILL.md"]
+
+
+class _Distiller:
+    model = "stand-in"
+    calls = 0
+
+    def call_llm(self, prompt: str) -> dict[str, str]:
+        type(self).calls += 1
+        return {"name": "../proposed", "description": "d", "body": "PAID BODY"}
+
+
+def test_run_distil_llm_checks_a_given_name_before_it_pays(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder")
+    monkeypatch.setattr("ariadne.learning.distil.ClaudeSkillDistiller", _Distiller)
+    monkeypatch.setattr(_Distiller, "calls", 0)
+    (tmp_path / "drafts" / "taken").mkdir(parents=True)
+    run_dir = str(_write_run(tmp_path))
+    assert _run_distil(run_dir, out=str(tmp_path / "drafts"), llm=True, name="taken") == 2
+    assert _Distiller.calls == 0
+
+
+def test_run_distil_llm_prints_a_paid_draft_it_cannot_write(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder")
+    monkeypatch.setattr("ariadne.learning.distil.ClaudeSkillDistiller", _Distiller)
+    rc = _run_distil(str(_write_run(tmp_path)), out=str(tmp_path / "drafts"), llm=True)
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "../proposed" in captured.err
+    assert "PAID BODY" in captured.out
+    assert not (tmp_path / "proposed").exists()

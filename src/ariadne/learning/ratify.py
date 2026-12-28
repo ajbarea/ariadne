@@ -21,7 +21,10 @@ real ones; tests supply fakes), so producing-and-measuring is testable without s
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -86,6 +89,16 @@ class ArmScorer(Protocol):
     def __call__(self, run_dir: Path, fixture: str) -> None: ...
 
 
+def plain_name(name: str) -> str:
+    """``name`` if it can be one folder's name, else ``ValueError``. Every writer joins it to a path."""
+    if not _PLAIN_NAME.fullmatch(name):
+        raise ValueError(
+            f"the skill name {name!r} is not plain: use 1 to 64 letters, digits, hyphens and "
+            "underscores, starting with a letter or digit"
+        )
+    return name
+
+
 def skill_name_of(skill_dir: str | Path) -> str:
     """The ``name:`` from a skill dir's ``SKILL.md`` frontmatter.
 
@@ -99,13 +112,10 @@ def skill_name_of(skill_dir: str | Path) -> str:
     m = re.search(r"^name:(.*)$", block, re.MULTILINE)
     if not m:
         raise ValueError(f"{skill_dir}/SKILL.md has no `name:` frontmatter")
-    name = m.group(1).strip()
-    if not _PLAIN_NAME.fullmatch(name):
-        raise ValueError(
-            f"{skill_dir}/SKILL.md has the name {name!r}: use 1 to 64 letters, digits, "
-            "hyphens and underscores, starting with a letter or digit"
-        )
-    return name
+    try:
+        return plain_name(m.group(1).strip())
+    except ValueError as exc:
+        raise ValueError(f"{skill_dir}/SKILL.md: {exc}") from None
 
 
 def _stage_plugin(root: Path, label: str, skills: dict[str, Path]) -> ArmSpec:
@@ -265,10 +275,19 @@ def _is_within(inner: Path, outer: Path) -> bool:
 def freeze_target(candidate_skill: str | Path, skills_root: str | Path) -> Path:
     """The folder the freeze would replace, or ``ValueError`` if replacing it could lose a skill.
 
-    Touches nothing, so a caller can ask before it pays for the runs.
+    Touches nothing, so a caller can ask before it pays for the runs. The answer is absolute, with
+    links in ``skills_root`` followed: a relative root can mean another folder once the swap moves
+    the folder the process stands in.
     """
-    candidate_skill, skills_root = Path(candidate_skill), Path(skills_root)
+    candidate_skill, skills_root = Path(candidate_skill).resolve(), Path(skills_root).resolve()
     dest = skills_root / skill_name_of(candidate_skill)
+    old = next(iter(sorted(skills_root.glob(".ratify-*/old-*"))), None)
+    if old is not None:
+        raise ValueError(
+            f"an earlier apply stopped halfway and the old skill is in {old}. If "
+            f"{skills_root / old.name.removeprefix('old-')} is missing or wrong, move the old "
+            f"skill there. Then delete {old.parent}"
+        )
     if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
         raise ValueError(f"{dest} is a link or a file, not a skill folder: move it away first")
     if _is_within(candidate_skill, dest):
@@ -276,6 +295,27 @@ def freeze_target(candidate_skill: str | Path, skills_root: str | Path) -> Path:
     if _is_within(skills_root, candidate_skill):
         raise ValueError(f"{candidate_skill} contains the skills folder {skills_root}")
     return dest
+
+
+def _digests(folder: Path) -> dict[Path, str]:
+    """Each file under ``folder`` and the hash of what it holds; empty if the folder is gone."""
+    found: dict[Path, str] = {}
+    for path in folder.rglob("*"):
+        if path.is_file():
+            with path.open("rb") as fh:
+                found[path.relative_to(folder)] = hashlib.file_digest(fh, "sha256").hexdigest()
+    return found
+
+
+def _remove_scratch(scratch: Path) -> None:
+    """Delete our scratch folder, read-only folders in it included. Links are never followed."""
+    for parent, folders, _ in os.walk(scratch):
+        for folder in folders:
+            path = Path(parent, folder)
+            if not path.is_symlink():
+                with contextlib.suppress(OSError):
+                    path.chmod(0o700)
+    shutil.rmtree(scratch, ignore_errors=True)
 
 
 def apply_ratification(
@@ -287,26 +327,36 @@ def apply_ratification(
     confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034).
 
     The copy is finished in a scratch folder beside the target, then swapped in by rename. The old
-    skill is deleted last, so a copy or a swap that fails leaves it in place.
+    skill is deleted last, once the new copy is seen in its place, so a copy or a swap that fails
+    leaves the old one there.
     """
+    candidate_skill = Path(candidate_skill).resolve()
     dest = freeze_target(candidate_skill, skills_root)
     dest.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix=".ratify-", dir=dest.parent))
-    new, old = scratch / "new", scratch / "old"
+    new, old = scratch / "new", scratch / f"old-{dest.name}"
+    copied: dict[Path, str] = {}
+
+    def in_place() -> bool:
+        return bool(copied) and _digests(dest) == copied
+
     try:
         shutil.copytree(candidate_skill, new)
+        copied = _digests(new)
         if dest.exists():
             dest.rename(old)
         new.rename(dest)
+        if not in_place():
+            raise OSError(f"the new copy is missing from {dest}")
     except BaseException:
-        if old.exists() and new.exists():  # the swap stopped halfway
+        if old.exists() and not in_place():
             try:
                 old.rename(dest)
             except OSError as exc:
                 raise OSError(f"{dest} could not be put back; the old skill is in {old}") from exc
-        shutil.rmtree(scratch, ignore_errors=True)
+        _remove_scratch(scratch)
         raise
-    shutil.rmtree(scratch, ignore_errors=True)
+    _remove_scratch(scratch)
     return dest
 
 

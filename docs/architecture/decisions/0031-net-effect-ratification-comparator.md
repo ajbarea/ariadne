@@ -102,8 +102,19 @@ Adopt **option 4**, in `src/ariadne/learning/netcheck.py` + an `ariadne compare`
 > comparator takes the stricter reading, with no tolerance. The cost is a false reject: a harmless
 > skill can lose one trial to chance. That error is the cheap one, because nothing is frozen and
 > the pair can be run again with more trials. A tolerance would let a real loss of grounding
-> through unmeasured. Means are exact, so rounding alone never reads as a drop. A significance
-> test, when it is built, is the way to relax this rule.
+> through unmeasured. A significance test, when it is built, is the way to relax this rule.
+>
+> *A hard limit that is no longer scored counts as lost.* `citation_coverage` is undefined, not zero,
+> for a note with no citable claim ([ADR-0023](0023-measuring-citation-coverage-gain.md)), and the
+> comparator used to skip a dimension that one side lacked. If any baseline run scores a hard limit
+> and any candidate run does not, that is now a regression, with a caveat that says how many runs
+> lack it. When no baseline run scores it there is no drop to measure, so the verdict stands and a
+> caveat says the limit was not checked.
+>
+> *Rounding is not a drop.* Every measure is a ratio of small counts stored as a float. The
+> comparator recovers each ratio exactly and compares the means as fractions.
+> `# research(2026-12): Fraction.limit_denominator recovers a rational number stored as a float
+> (Python docs, fractions).`
 
 Sources: SkillGen verifier-gate on net gain ([arXiv 2605.10999](https://arxiv.org/html/2605.10999));
 "you cannot identify bad skills by reading the text," negative transfer ~25%: Microsoft SkillLens /

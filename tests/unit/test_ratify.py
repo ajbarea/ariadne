@@ -425,7 +425,7 @@ def test_apply_through_a_linked_skills_folder(tmp_path: Path) -> None:
     # A different folder is copied through the link, which stays a link.
     cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
     dest = apply_ratification(cand, skills_root=root)
-    assert dest == root / "entity-workup"
+    assert dest == installed
     assert "NEW" in (installed / "SKILL.md").read_text()
     assert root.is_symlink()
 
@@ -460,11 +460,11 @@ def test_apply_keeps_the_old_skill_when_the_copy_fails_halfway(
 
 
 def _fail_rename(monkeypatch: pytest.MonkeyPatch, sources: set[str]) -> None:
-    """Make ``Path.rename`` fail for a source of one of these names."""
+    """Make ``Path.rename`` fail for a source of one of these names (`old`: the set-aside skill)."""
     real = Path.rename
 
     def rename(self: Path, target: Path) -> Path:
-        if self.name in sources:
+        if self.name.split("-")[0] in sources or self.name in sources:
             raise PermissionError(f"in use: {self}")
         return real(self, target)
 
@@ -491,5 +491,97 @@ def test_apply_never_deletes_an_old_skill_it_could_not_put_back(
     _fail_rename(monkeypatch, {"new", "old"})
     with pytest.raises(OSError, match="old skill is in"):
         apply_ratification(cand, skills_root=skills_root)
-    (kept,) = skills_root.glob(".ratify-*/old/SKILL.md")
+    (kept,) = skills_root.glob(".ratify-*/old-entity-workup/SKILL.md")
     assert "OLD" in kept.read_text()
+    # The next apply says where it is and how to restore it, and changes nothing.
+    monkeypatch.undo()
+    with pytest.raises(ValueError, match="earlier apply stopped") as refusal:
+        apply_ratification(cand, skills_root=skills_root)
+    assert str(kept.parent) in str(refusal.value)
+    assert str(skills_root / "entity-workup") in str(refusal.value)
+    assert "OLD" in kept.read_text()
+
+
+def test_apply_from_inside_the_installed_skill_with_a_relative_root(
+    tmp_path: Path, skills_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `..` names another folder once the swap moves the folder we stand in.
+    cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
+    monkeypatch.chdir(skills_root / "entity-workup")
+    dest = apply_ratification("../../../proposed/entity-workup", skills_root="..")
+    assert dest == skills_root / "entity-workup"
+    assert _tree(dest) == _tree(cand)
+    assert [p.name for p in skills_root.iterdir()] == ["entity-workup"]
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_apply_keeps_the_old_skill_when_the_new_copy_vanishes(
+    tmp_path: Path, skills_root: Path, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
+    before = _tree(skills_root)
+    real = Path.rename
+
+    def rename(self: Path, target: Path) -> Path:
+        if self.name != "new":
+            return real(self, target)
+        if when == "before":
+            shutil.rmtree(self)
+            return real(self, target)
+        moved = real(self, target)
+        shutil.rmtree(target)
+        return moved
+
+    monkeypatch.setattr(Path, "rename", rename)
+    with pytest.raises(OSError):
+        apply_ratification(cand, skills_root=skills_root)
+    assert _tree(skills_root) == before
+    assert [p.name for p in skills_root.iterdir()] == ["entity-workup"]
+
+
+def test_apply_keeps_the_old_skill_when_another_folder_takes_its_place(
+    tmp_path: Path, skills_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
+    real = Path.rename
+
+    def rename(self: Path, target: Path) -> Path:
+        if self.name == "new":
+            shutil.rmtree(self)
+            _make_skill(skills_root, "entity-workup", body="SOMEONE ELSE")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    with pytest.raises(OSError, match="old skill is in"):
+        apply_ratification(cand, skills_root=skills_root)
+    (kept,) = skills_root.glob(".ratify-*/old-*/SKILL.md")
+    assert "OLD" in kept.read_text()
+
+
+@pytest.mark.parametrize("side", ["installed", "candidate"])
+def test_apply_leaves_no_scratch_behind_a_read_only_folder(
+    tmp_path: Path, skills_root: Path, side: str
+) -> None:
+    cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o555)
+    owner = skills_root / "entity-workup" if side == "installed" else cand
+    sub = owner / "references"
+    sub.mkdir()
+    (sub / "a.md").write_text("a", encoding="utf-8")
+    if side == "installed":
+        (owner / "link").symlink_to(elsewhere, target_is_directory=True)
+    else:
+        (owner / "missing.md").symlink_to(tmp_path / "gone")  # stops the copy after `references`
+    sub.chmod(0o555)
+    try:
+        if side == "installed":
+            apply_ratification(cand, skills_root=skills_root)
+        else:
+            with pytest.raises(shutil.Error):
+                apply_ratification(cand, skills_root=skills_root)
+        assert [p.name for p in skills_root.iterdir()] == ["entity-workup"]
+        assert elsewhere.stat().st_mode & 0o777 == 0o555  # a link is removed, never followed
+    finally:
+        if sub.exists():
+            sub.chmod(0o755)

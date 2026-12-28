@@ -237,3 +237,19 @@ def test_run_ratify_cli_never_applies_a_skill_that_lost_grounding(tmp_path) -> N
     )
     assert rc == 1
     assert not (skills_root / "new-skill").exists()
+
+
+def test_run_ratify_cli_never_applies_a_skill_that_lost_a_hard_limit(tmp_path) -> None:
+    skills_root = tmp_path / ".claude" / "skills"
+    rc = _ratify(
+        tmp_path,
+        {
+            "baseline": {**_CLEAN, "recall": 0.5},
+            "candidate": {**_CLEAN, "citation_coverage": None},
+        },
+        {"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+        apply_=True,
+        skills_root=skills_root,
+    )
+    assert rc == 1
+    assert not (skills_root / "new-skill").exists()

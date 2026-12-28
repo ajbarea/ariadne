@@ -181,10 +181,13 @@ Adopt **option 3**, in `src/ariadne/learning/ratify.py` + an `ariadne ratify` co
 > **Follow-up: a freeze that cannot lose a skill, 2026-12-28.** `--apply` deleted the installed
 > skill before it copied the candidate, so a candidate that *was* the installed skill was lost
 > ([#108](https://github.com/ajbarea/ariadne/issues/108)). The copy is now finished beside the target
-> and swapped in by rename; the old skill is deleted last and put back if the swap fails. A candidate
+> and swapped in by rename; the old skill is deleted last, once the new copy is seen in place, and is
+> put back if the swap fails. If the process is killed during the swap, the next `--apply` stops and
+> says where the old skill is and how to restore it. A candidate
 > that is the installed skill, is inside it, or contains the skills folder is refused before any
 > paid run. So is an installed skill that is a link, and a `name:` that is not letters, digits, `-`
-> and `_`. A skills folder that is itself a link is followed. `# research(2026-12): skill name
+> and `_`. A skills folder that is itself a link is followed. `distil` checks its `--name` the same
+> way and never writes into a folder that already exists. `# research(2026-12): skill name
 > characters, agentskills.io/specification; rename is atomic within a filesystem, Python os.rename.`
 
 Sources: Counterfactual Trace Auditing of LLM agent skills: with-skill vs without-skill paired
