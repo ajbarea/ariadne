@@ -137,9 +137,17 @@ def pytest_configure(config: pytest.Config) -> None:
 def finish(config: pytest.Config, run: pathlib.Path, held: int, pid: int) -> None:
     if os.getpid() != pid:  # a fork of the run, which goes on
         return
-    for name in (*STOPS, signal.SIGINT):  # the run is over, and this is what a stop would do
-        signal.signal(name, signal.SIG_IGN)
-    failed, over = config.stash.get(FAILED, False), []
+    # The run is over, and this is what a stop would do. A program started later gets them back.
+    before = {name: signal.signal(name, signal.SIG_IGN) for name in (*STOPS, signal.SIGINT)}
+    try:
+        end(run, held, config.stash.get(FAILED, False))
+    finally:
+        for name, handler in before.items():
+            signal.signal(name, handler)
+
+
+def end(run: pathlib.Path, held: int, failed: bool) -> None:
+    over = []
     if failed:
         (run / MARK).touch()
     else:
@@ -216,12 +224,13 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
     result = yield
     before, failed = item.stash[SEEN]
     now, shared = temporary(item.config), item.config.stash[SHARED]
-    left, who = now - before - shared, "the test, or a fixture of it,"
-    if nextitem is None and now & shared:  # every fixture is over
-        left, who = left | now & shared, "a fixture that tests of this run share, or this test,"
+    left = now - before - shared
+    if nextitem is None:  # every fixture is over
+        left |= now & shared
     if left and item.session.testsfailed == failed:
         pytest.fail(
-            f"{who} left {', '.join(sorted(left))} in the temporary folder:"
+            "the test, or a fixture, perhaps one that other tests share, left"
+            f" {', '.join(sorted(left))} in the temporary folder:"
             " remove it where it is made, or make it in tmp_path",
             pytrace=False,
         )
