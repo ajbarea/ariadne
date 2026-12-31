@@ -6,6 +6,11 @@ and git history.
 
 ## Now
 
+Branch fix/test-leftovers: a test run leaves nothing in the temporary folder (ajbarea/klepsydra#1182).
+`ratify` removes the copies of the skills it stages; `tests/leftovers.py` is techne's copy (edit it
+there) and fails a passed test that leaves something. Verify: `uv run pytest
+tests/unit/test_leftovers.py tests/unit/test_ratify.py`. Next: review, CI, then the orchestrator merges.
+
 Branch fix/empty-notes: an empty note fails the citation check, a repair answer is used only while it
 is still the same note (including keeping unflagged line endings intact, keeping unflagged sentences
 whole where they meet flagged ones on the same line, disallowing underscore emphasis removal, and
