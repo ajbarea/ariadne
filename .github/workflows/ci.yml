@@ -76,6 +76,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
         run: uv sync --locked --group dev
+      # A test that skips fails the run unless tests/ci-skips.toml names it.
       - name: Run unit + smoke tests (with branch coverage)
         run: uv run --no-active pytest -m "not integration and not slow" -n auto --cov --cov-branch --cov-report=xml
       - name: Upload coverage to Codecov
@@ -86,6 +87,50 @@ jobs:
           slug: ajbarea/ariadne
           files: coverage.xml
           fail_ci_if_error: false
+      - name: Minimize uv cache
+        if: always()
+        run: uv cache prune --ci
+
+  # Beside the unit tests, not in them: pulling the databases takes longer than all of those. The
+  # runner has Docker; without a daemon every test here skips, which fails the job.
+  integration:
+    name: Integration tests (Postgres and Neo4j in Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv (with Python)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          # setup-uv v10.4.2 ships hashes only up to uv 0.13.12; pin Astral's x86_64 Linux hash.
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+          python-version: "3.12"
+          enable-cache: true
+          prune-cache: true
+          save-cache: false
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+      # Ahead of the tests, so that a pull that fails twice ends the job here and names the image.
+      - name: Pull the databases
+        timeout-minutes: 5
+        run: |
+          pull() {
+            timeout 120 docker pull -q "$1" || timeout 120 docker pull -q "$1" ||
+              { echo "::error title=Docker Hub::could not pull $1, so no test ran"; return 1; }
+          }
+          pids=()
+          for image in neo4j:5.26-community postgres:17 pgvector/pgvector:pg17; do
+            pull "$image" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit "${failed:-0}"
+      - name: Run the integration tests
+        run: make test-integration
       - name: Minimize uv cache
         if: always()
         run: uv cache prune --ci

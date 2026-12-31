@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pytest
 
-pytest_plugins = ["tests.leftovers"]  # a passed run leaves nothing in the temporary folder
+# leftovers: a passed run leaves nothing in the temporary folder. ci_skips: in CI, a skip that
+# ci-skips.toml does not name fails the run.
+pytest_plugins = ["tests.leftovers", "tests.ci_skips"]
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:

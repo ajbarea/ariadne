@@ -1,0 +1,48 @@
+# The tests CI may skip, and why. Any other skip fails its run (ci_skips.py says how to write one).
+# Make the test run before you add it here. `make test-integration` tries all of these on a machine
+# that has the extras (`uv sync --all-extras`) and, for the first three, a key.
+
+# --- each calls a paid API, and CI holds no key ---
+
+[[skip]]
+test = "tests/integration/test_workup_e2e.py"
+reason = "no ANTHROPIC_API_KEY — live agent run skipped"
+why = "it runs a whole workup on a paid API"
+
+[[skip]]
+test = "tests/integration/test_llm_mapper_live.py"
+reason = "could not import 'anthropic': *"
+why = "it asks a paid API; the unit tests of the mapper use a stand-in for the model"
+
+[[skip]]
+test = "tests/integration/test_rubric_judge_live.py"
+reason = "could not import 'anthropic': *"
+why = "it asks a paid API; the unit tests of the judge use a stand-in for the model"
+
+# --- each downloads a model or a dataset from Hugging Face: a slow or closed server would turn CI
+# red for no fault of ours ---
+
+[[skip]]
+test = "tests/integration/test_embed_real.py"
+reason = "could not import 'sentence_transformers': *"
+why = "it downloads an embedding model, and needs torch"
+
+[[skip]]
+test = "tests/integration/test_entailment_hhem.py"
+reason = "could not import 'transformers': *"
+why = "it downloads a model, and needs torch; at the locked transformers that model's code crashes (#100)"
+
+[[skip]]
+test = "tests/integration/test_enron_load.py"
+reason = "could not import 'datasets': *"
+why = "it streams a dataset"
+
+[[skip]]
+test = "tests/integration/test_worldspeech_stream.py"
+reason = "could not import 'datasets': *"
+why = "it streams a dataset"
+
+[[skip]]
+test = "tests/integration/test_lahman_load.py"
+reason = "could not import 'huggingface_hub': *"
+why = "it downloads a dataset"

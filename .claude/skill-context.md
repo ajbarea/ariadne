@@ -41,7 +41,9 @@ only if deps aren't installed.
    After a workflow change also `make actionlint` and `make zizmor` (versions from `uv.lock`).
 
 ### Phase 4 — Test
-5. `make test-unit` — `pytest -m "not integration and not slow"`, parallel. Fast, hermetic.
+5. `make test-unit` — `pytest -m "not integration and not slow"`, parallel. Fast, hermetic. CI also
+   runs `make test-integration`, with Docker. In CI a skip that `tests/ci-skips.toml` does not name
+   fails the run (`tests/ci_skips.py`, a copy of techne's).
 6. `make test` — full suite. May include integration tests needing live MCP servers / containers.
 
 ### Phase 5 — Gates
