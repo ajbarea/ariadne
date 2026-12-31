@@ -23,6 +23,7 @@ import hashlib
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -125,7 +126,9 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     root = own_root()
     with alone(root):
-        run = pathlib.Path(tempfile.mkdtemp(prefix="", dir=root))
+        # Hexadecimal, so that chance puts no word (git, gh) in the path that a test looks for.
+        run = root / secrets.token_hex(4)
+        run.mkdir(mode=0o700)
         held = lock(run)
     assert held is not None
     config.option.basetemp = str(run / "r")

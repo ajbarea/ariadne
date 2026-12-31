@@ -6,6 +6,11 @@ and git history.
 
 ## Now
 
+Branch ci/skips-declared: in CI a test that skips fails the run unless `tests/ci-skips.toml` names it
+(`tests/ci_skips.py` is techne's copy, edit it there), and a job of its own runs the 14 container
+tests. Verify: `CI=true make test-integration` (needs Docker), `uv run pytest
+tests/unit/test_ci_skips.py`. Next: review, CI, then the orchestrator merges.
+
 Branch fix/test-leftovers: a test run leaves nothing in the temporary folder (ajbarea/klepsydra#1182).
 `ratify` removes the copies of the skills it stages; `tests/leftovers.py` is techne's copy (edit it
 there) and fails a passed test that leaves something. Verify: `uv run pytest
