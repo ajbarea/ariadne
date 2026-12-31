@@ -114,13 +114,21 @@ jobs:
           save-cache: false
       - name: Install dependencies
         run: uv sync --locked --group dev
+      # Ahead of the tests, so that a pull that fails twice ends the job here and names the image.
       - name: Pull the databases
         timeout-minutes: 5
         run: |
+          pull() {
+            timeout 120 docker pull -q "$1" || timeout 120 docker pull -q "$1" ||
+              { echo "::error title=Docker Hub::could not pull $1, so no test ran"; return 1; }
+          }
+          pids=()
           for image in neo4j:5.26-community postgres:17 pgvector/pgvector:pg17; do
-            docker pull -q "$image" &
+            pull "$image" &
+            pids+=("$!")
           done
-          wait # a failed pull does not end the job: the test that needs the image pulls it again
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit "${failed:-0}"
       - name: Run the integration tests
         run: make test-integration
       - name: Minimize uv cache
