@@ -1,10 +1,19 @@
-"""The CLI logs to the user's log folder; the suite's lines, and those of the programs it starts, go
-to a folder of their own, gone when the suite ends."""
+"""Test-suite setup: no run writes to the user's log folder, and a passed one leaves nothing behind."""
 
 from __future__ import annotations
 
 import os
-import tempfile
+from typing import TYPE_CHECKING
 
-_STATE = tempfile.TemporaryDirectory(prefix="ariadne-state-", ignore_cleanup_errors=True)
-os.environ["XDG_STATE_HOME"] = _STATE.name
+if TYPE_CHECKING:
+    import pytest
+
+pytest_plugins = ["tests.leftovers"]  # a passed run leaves nothing in the temporary folder
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """The CLI logs to the user's log folder; the suite's lines, and those of the programs it
+    starts, go to the run's own folder. It is named before the test modules load."""
+    from tests.leftovers import factory_of  # pytest loads the plugin first, to rewrite its asserts
+
+    os.environ["XDG_STATE_HOME"] = str(factory_of(session.config).mktemp("state"))

@@ -8,6 +8,7 @@ the live workup/score seams are injected.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 from pathlib import Path
@@ -311,6 +312,67 @@ def test_run_ratify_abstains_when_skill_never_fires(tmp_path: Path) -> None:
     )
     assert outcome.net.verdict == "ratify"  # the raw measurement
     assert outcome.verdict == "abstain"  # ...but gated by the invocation confound
+
+
+@pytest.mark.parametrize("ending", [None, RuntimeError("no store"), KeyboardInterrupt("Ctrl-C")])
+def test_the_staged_copies_go_when_the_trials_end(tmp_path: Path, monkeypatch, ending) -> None:
+    """The temporary folder is ours: gone when the trials end, fail or are interrupted, read-only skills included."""
+    temporary = tmp_path / "T"
+    temporary.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(temporary))
+    cand = _make_skill(tmp_path / "proposed", "new-skill")
+    cand.chmod(0o500)
+    fabricate, scorer = _fake_seams(
+        tmp_path / "out", scores={"baseline": _CLEAN, "candidate": _CLEAN}, invoked={}
+    )
+    staged: list[Path] = []
+
+    def runner(*, arm: ArmSpec, **kwargs) -> Path:
+        assert (arm.plugin_path / "skills").is_dir()
+        staged.append(arm.plugin_path)
+        if arm.label == "candidate" and ending:
+            raise ending
+        return fabricate(arm=arm, **kwargs)
+
+    with pytest.raises(type(ending)) if ending else contextlib.nullcontext() as raised:
+        run_ratify(
+            candidate_skill=cand,
+            entity="Halberd",
+            dataset="synthetic",
+            fixture="halberd",
+            n=1,
+            env={},
+            out_root=tmp_path / "out",
+            base_skills=[cand],
+            runner=runner,
+            scorer=scorer,
+        )
+    cand.chmod(0o700)
+    assert raised is None or raised.value is ending
+    assert len(staged) == 2 and all(temporary in path.parents for path in staged)
+    assert list(temporary.iterdir()) == []
+    assert (cand / "SKILL.md").is_file() and list((tmp_path / "out").iterdir())
+
+
+def test_a_staging_folder_the_caller_named_is_kept(tmp_path: Path) -> None:
+    cand = _make_skill(tmp_path / "proposed", "new-skill")
+    runner, scorer = _fake_seams(
+        tmp_path / "out", scores={"baseline": _CLEAN, "candidate": _CLEAN}, invoked={}
+    )
+    run_ratify(
+        candidate_skill=cand,
+        entity="Halberd",
+        dataset="synthetic",
+        fixture="halberd",
+        n=1,
+        env={},
+        out_root=tmp_path / "out",
+        base_skills=[cand],
+        runner=runner,
+        scorer=scorer,
+        workdir=tmp_path / "work",
+    )
+    assert {p.name for p in (tmp_path / "work").iterdir()} == {"baseline", "candidate"}
 
 
 # --- apply_ratification (the opt-in freeze) ------------------------------------------

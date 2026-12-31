@@ -239,19 +239,23 @@ def run_ratify(
     """
     candidate_skill = Path(candidate_skill)
     out_root = Path(out_root)
-    workdir = (
-        Path(workdir) if workdir is not None else Path(tempfile.mkdtemp(prefix="ariadne-ratify-"))
-    )
     expected = skill_name_of(candidate_skill)
-    baseline_arm, candidate_arm = stage_arms(candidate_skill, base_skills, workdir)
-
+    # The arms are copies of the skills, needed only while the trials run; what the trials write
+    # goes to ``out_root``. A folder the caller names is the caller's to remove.
+    staging = (
+        tempfile.TemporaryDirectory(prefix="ariadne-ratify-", ignore_cleanup_errors=True)
+        if workdir is None
+        else contextlib.nullcontext(workdir)
+    )
     common = {"n": n, "entity": entity, "dataset": dataset, "fixture": fixture, "env": env}
-    baseline_dirs = _run_arm(
-        baseline_arm, **common, out_root=out_root, runner=runner, scorer=scorer
-    )
-    candidate_dirs = _run_arm(
-        candidate_arm, **common, out_root=out_root, runner=runner, scorer=scorer
-    )
+    with staging as folder:
+        baseline_arm, candidate_arm = stage_arms(candidate_skill, base_skills, folder)
+        baseline_dirs = _run_arm(
+            baseline_arm, **common, out_root=out_root, runner=runner, scorer=scorer
+        )
+        candidate_dirs = _run_arm(
+            candidate_arm, **common, out_root=out_root, runner=runner, scorer=scorer
+        )
 
     candidate_runs = [load_run(d) for d in candidate_dirs]
     net = compare([load_run(d) for d in baseline_dirs], candidate_runs)

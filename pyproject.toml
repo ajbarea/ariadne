@@ -219,6 +219,8 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
+# Only a failed test keeps its folder; tests/leftovers.py removes the rest of the run.
+tmp_path_retention_policy = "failed"
 log_level = "INFO"
 log_cli = true
 log_cli_level = "WARNING"
