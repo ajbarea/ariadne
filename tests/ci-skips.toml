@@ -1,5 +1,5 @@
 # The tests CI may skip, and why. Any other skip fails its run (ci_skips.py says how to write one).
-# Make the test run before you add it here. `make test-integration` runs all of these on a machine
+# Make the test run before you add it here. `make test-integration` tries all of these on a machine
 # that has the extras (`uv sync --all-extras`) and, for the first three, a key.
 
 # --- each calls a paid API, and CI holds no key ---
@@ -30,7 +30,7 @@ why = "it downloads an embedding model, and needs torch"
 [[skip]]
 test = "tests/integration/test_entailment_hhem.py"
 reason = "could not import 'transformers': *"
-why = "it downloads a model, and needs torch"
+why = "it downloads a model, and needs torch; at the locked transformers that model's code crashes (#100)"
 
 [[skip]]
 test = "tests/integration/test_enron_load.py"
