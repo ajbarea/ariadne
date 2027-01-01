@@ -75,11 +75,6 @@ class RatifyOutcome:
     expected_skill: str
     expected_digests: dict[Path, str]
 
-    @property
-    def digests(self) -> dict[Path, str]:
-        """Backward-compatible short name for the staged skill digests."""
-        return self.expected_digests
-
 
 class ArmRunner(Protocol):
     """Run one workup for an arm and return its (existing) run dir."""
@@ -341,25 +336,17 @@ def apply_ratification(
     candidate_skill: str | Path,
     *,
     skills_root: str | Path = Path(".claude/skills"),
-    expected_digests: dict[Path, str] | None = None,
-    digests: dict[Path, str] | None = None,
+    expected_digests: dict[Path, str],
 ) -> Path:
-    """Freeze the candidate: copy it under ``skills_root/<name>``, replacing any same-named skill.
+    """Freeze the staged candidate: copy it to scratch and compare the finished copy to the digest
+    pin from the trial staging before an atomic rename replaces the installed skill.
 
-    The opt-in freeze of propose → ratify → freeze — performed only on a clean ratify with a
-    confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034).
-
-    The copy is finished in a scratch folder beside the target, then swapped in by rename. The old
-    skill is deleted last, once the new copy is seen in its place, so a copy or a swap that fails
-    leaves the old one there.
+    The opt-in freeze follows a clean ratify and uses the staged, trial-tested digests as its
+    boundary: an empty or missing digest pin refuses, and an edit after staging cannot be installed.
     """
-    if expected_digests is not None and digests is not None and expected_digests != digests:
-        raise ValueError("conflicting expected digests")
-    if digests is not None:
-        expected_digests = digests
     candidate_skill = Path(candidate_skill).resolve()
     dest = freeze_target(candidate_skill, skills_root)
-    if expected_digests is None:
+    if not expected_digests:
         raise ValueError("No staged skill digests: refuse to install an unratified or edited copy")
     dest.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix=".ratify-", dir=dest.parent))
@@ -390,7 +377,10 @@ def apply_ratification(
             detail = ", ".join(visible)
             if remaining:
                 detail += f", +{remaining} more"
-            raise ValueError(f"Skill changed after ratify: {detail}")
+            raise ValueError(
+                f"Skill changed since it was staged for the trials: {detail}. "
+                "Run a new ratify run before applying."
+            )
         if dest.exists():
             dest.rename(old)
         new.rename(dest)

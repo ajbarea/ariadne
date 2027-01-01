@@ -325,6 +325,44 @@ def test_run_ratify_digests_the_staged_candidate_not_later_original(tmp_path: Pa
     assert outcome.expected_digests == staged
 
 
+def test_run_ratify_digests_before_trials_not_after_them(tmp_path: Path) -> None:
+    base = _make_skill(tmp_path / "base", "entity-workup")
+    cand = _make_skill(tmp_path / "proposed", "new-skill", body="BEFORE")
+    runner, scorer = _fake_seams(
+        tmp_path / "out",
+        scores={"baseline": _DEGRADED, "candidate": _CLEAN},
+        invoked={"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+    )
+    real_runner = runner
+    before: dict[Path, str] = {}
+
+    def editing_staged_runner(*, arm, **kwargs):
+        staged = arm.plugin_path / "skills" / "new-skill"
+        if arm.label != "candidate":
+            return real_runner(arm=arm, **kwargs)
+        before.update(_digests(staged))
+        result = real_runner(arm=arm, **kwargs)
+        (staged / "SKILL.md").write_text(
+            "---\nname: new-skill\ndescription: edited during trial.\n---\n\nAFTER\n",
+            encoding="utf-8",
+        )
+        return result
+
+    outcome = run_ratify(
+        candidate_skill=cand,
+        entity="Halberd",
+        dataset="synthetic",
+        fixture="halberd",
+        n=1,
+        env={},
+        out_root=tmp_path / "out",
+        base_skills=[base],
+        runner=editing_staged_runner,
+        scorer=scorer,
+    )
+    assert outcome.expected_digests == before
+
+
 def test_run_ratify_abstains_when_skill_never_fires(tmp_path: Path) -> None:
     base = _make_skill(tmp_path / "base", "entity-workup")
     cand = _make_skill(tmp_path / "proposed", "new-skill")
@@ -423,6 +461,28 @@ def test_apply_ratification_copies_into_skills_root(tmp_path: Path) -> None:
     assert "FRESH" in (dest / "SKILL.md").read_text()
 
 
+def test_apply_copies_then_ignores_an_edit_to_the_original(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cand = _make_skill(tmp_path / "proposed", "new-skill", body="STAGED")
+    skills_root = tmp_path / ".claude" / "skills"
+    expected = _digests(cand)
+    real_copytree = shutil.copytree
+
+    def copy_then_edit(src: Path, dst: Path, *args, **kwargs):
+        copied = real_copytree(src, dst, *args, **kwargs)
+        (cand / "SKILL.md").write_text(
+            "---\nname: new-skill\ndescription: edited.\n---\n\nEDITED AFTER COPY\n",
+            encoding="utf-8",
+        )
+        return copied
+
+    monkeypatch.setattr(shutil, "copytree", copy_then_edit)
+    dest = apply_ratification(cand, skills_root=skills_root, expected_digests=expected)
+    assert "STAGED" in (dest / "SKILL.md").read_text()
+    assert "EDITED AFTER COPY" not in (dest / "SKILL.md").read_text()
+
+
 def test_apply_ratification_replaces_existing(tmp_path: Path) -> None:
     skills_root = tmp_path / ".claude" / "skills"
     _make_skill(skills_root, "entity-workup", body="OLD")
@@ -436,7 +496,7 @@ def test_apply_ratification_replaces_existing(tmp_path: Path) -> None:
     ("change", "label"),
     [
         ("edit", "edited SKILL.md"),
-        ("add", "added extra.md"),
+        ("add", "added later.md"),
         ("remove", "removed extra.md"),
         ("subfolder", "edited references/detail.md"),
     ],
@@ -478,7 +538,7 @@ def test_apply_refuses_missing_expected_digests(tmp_path: Path, skills_root: Pat
     cand = _make_skill(tmp_path / "proposed", "entity-workup", body="TESTED")
     old_bytes = (skills_root / "entity-workup" / "SKILL.md").read_bytes()
     with pytest.raises(ValueError, match="staged skill digests"):
-        apply_ratification(cand, skills_root=skills_root)
+        apply_ratification(cand, skills_root=skills_root, expected_digests={})
     assert (skills_root / "entity-workup" / "SKILL.md").read_bytes() == old_bytes
 
 
@@ -498,6 +558,8 @@ def test_apply_digest_mismatch_lists_at_most_five_changes(
     message = str(refusal.value)
     assert message.count("added ") == 5
     assert "+1 more" in message
+    assert "Skill changed since it was staged for the trials" in message
+    assert "Run a new ratify run before applying" in message
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -505,10 +567,16 @@ def _tree(root: Path) -> dict[str, str]:
     return {str(p.relative_to(root)): p.read_text() for p in root.rglob("*") if p.is_file()}
 
 
-def _refused(cand: Path, skills_root: Path, whole: Path) -> None:
+def _refused(
+    cand: Path, skills_root: Path, whole: Path, *, reason: str = "No staged skill digests"
+) -> None:
     before = _tree(whole)
-    with pytest.raises(ValueError):
-        apply_ratification(cand, skills_root=skills_root)
+    with pytest.raises(ValueError, match=reason):
+        apply_ratification(
+            cand,
+            skills_root=skills_root,
+            expected_digests=_digests(cand) if cand.exists() else {},
+        )
     assert _tree(whole) == before
     assert not list(whole.rglob(".ratify-*"))
 
@@ -521,20 +589,30 @@ def skills_root(tmp_path: Path) -> Path:
 
 
 def test_apply_refuses_the_installed_skill_itself(tmp_path: Path, skills_root: Path) -> None:
-    _refused(skills_root / "entity-workup", skills_root, tmp_path)
+    _refused(
+        skills_root / "entity-workup",
+        skills_root,
+        tmp_path,
+        reason="installed skill",
+    )
 
 
 def test_apply_refuses_the_installed_skill_by_another_spelling(
     tmp_path: Path, skills_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    _refused(Path(".claude/skills/../skills/entity-workup"), skills_root, tmp_path)
+    _refused(
+        Path(".claude/skills/../skills/entity-workup"),
+        skills_root,
+        tmp_path,
+        reason="installed skill",
+    )
 
 
 def test_apply_refuses_a_link_to_the_installed_skill(tmp_path: Path, skills_root: Path) -> None:
     link = tmp_path / "proposed"
     link.symlink_to(skills_root / "entity-workup", target_is_directory=True)
-    _refused(link, skills_root, tmp_path)
+    _refused(link, skills_root, tmp_path, reason="installed skill")
 
 
 def test_apply_refuses_a_candidate_inside_the_installed_skill(
@@ -543,8 +621,8 @@ def test_apply_refuses_a_candidate_inside_the_installed_skill(
     cand = _named(skills_root / "entity-workup", "entity-workup", "draft")
     link = tmp_path / "proposed"
     link.symlink_to(cand, target_is_directory=True)
-    _refused(cand, skills_root, tmp_path)
-    _refused(link, skills_root, tmp_path)
+    _refused(cand, skills_root, tmp_path, reason="installed skill")
+    _refused(link, skills_root, tmp_path, reason="installed skill")
 
 
 @pytest.mark.parametrize("name", ["entity-workup", "new-skill"])
@@ -552,14 +630,19 @@ def test_apply_refuses_a_candidate_that_contains_the_skills_folder(
     tmp_path: Path, skills_root: Path, name: str
 ) -> None:
     (tmp_path / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
-    _refused(tmp_path, skills_root, tmp_path)
+    _refused(tmp_path, skills_root, tmp_path, reason="contains the skills folder")
 
 
 @pytest.mark.parametrize("name", _BAD_NAMES)
 def test_apply_refuses_a_name_that_is_not_plain(
     tmp_path: Path, skills_root: Path, name: str
 ) -> None:
-    _refused(_named(tmp_path / "proposed", name), skills_root, tmp_path)
+    _refused(
+        _named(tmp_path / "proposed", name),
+        skills_root,
+        tmp_path,
+        reason="name",
+    )
 
 
 def test_apply_refuses_an_installed_skill_that_is_a_link(tmp_path: Path) -> None:
@@ -568,7 +651,7 @@ def test_apply_refuses_an_installed_skill_that_is_a_link(tmp_path: Path) -> None
     root.mkdir(parents=True)
     (root / "entity-workup").symlink_to(real, target_is_directory=True)
     cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
-    _refused(cand, root, tmp_path)
+    _refused(cand, root, tmp_path, reason="link or a file")
     assert (root / "entity-workup").is_symlink()
 
 
@@ -578,7 +661,12 @@ def test_apply_refuses_a_file_or_a_dangling_link_at_the_target(tmp_path: Path) -
     (root / "a-file").write_text("mine", encoding="utf-8")
     (root / "dangling").symlink_to(tmp_path / "gone")
     for name in ("a-file", "dangling"):
-        _refused(_make_skill(tmp_path / "proposed", name), root, tmp_path)
+        _refused(
+            _make_skill(tmp_path / "proposed", name),
+            root,
+            tmp_path,
+            reason="link or a file",
+        )
     assert (root / "dangling").is_symlink()
 
 
@@ -588,7 +676,7 @@ def test_apply_through_a_linked_skills_folder(tmp_path: Path) -> None:
     root = tmp_path / "skills"
     root.symlink_to(real, target_is_directory=True)
     # The same skill reached by its real path is still the same skill.
-    _refused(installed, root, tmp_path)
+    _refused(installed, root, tmp_path, reason="installed skill")
     # A different folder is copied through the link, which stays a link.
     cand = _make_skill(tmp_path / "proposed", "entity-workup", body="NEW")
     dest = apply_ratification(cand, skills_root=root, expected_digests=_digests(cand))
@@ -663,7 +751,7 @@ def test_apply_never_deletes_an_old_skill_it_could_not_put_back(
     # The next apply says where it is and how to restore it, and changes nothing.
     monkeypatch.undo()
     with pytest.raises(ValueError, match="earlier apply stopped") as refusal:
-        apply_ratification(cand, skills_root=skills_root)
+        apply_ratification(cand, skills_root=skills_root, expected_digests={})
     assert str(kept.parent) in str(refusal.value)
     assert str(skills_root / "entity-workup") in str(refusal.value)
     assert "OLD" in kept.read_text()
@@ -766,7 +854,7 @@ def test_a_folder_left_by_a_killed_copy_is_named(tmp_path: Path, left: str | Non
     (scratch / left if left else scratch).mkdir(parents=True)
     cand = _make_skill(tmp_path / "proposed", "entity-workup")
     with pytest.raises(ValueError, match="earlier apply stopped") as refusal:
-        apply_ratification(cand, skills_root=skills_root)
+        apply_ratification(cand, skills_root=skills_root, expected_digests={})
     assert str(scratch) in str(refusal.value)
     assert "delete" in str(refusal.value)
     assert scratch.is_dir() and (installed / "SKILL.md").is_file()
