@@ -325,6 +325,54 @@ def test_run_ratify_digests_the_staged_candidate_not_later_original(tmp_path: Pa
     assert outcome.expected_digests == staged
 
 
+def test_run_ratify_digests_staged_copy_when_original_changes_at_digest_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = _make_skill(tmp_path / "base", "entity-workup")
+    cand = _make_skill(tmp_path / "proposed", "new-skill", body="STAGED")
+    runner, scorer = _fake_seams(
+        tmp_path / "out",
+        scores={"baseline": _DEGRADED, "candidate": _CLEAN},
+        invoked={"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+    )
+    staged: dict[Path, str] = {}
+    real_runner = runner
+    real_digests = _digests
+    edited = False
+
+    def editing_digests(folder: Path) -> dict[Path, str]:
+        nonlocal edited
+        if not edited:
+            (cand / "SKILL.md").write_text(
+                "---\nname: new-skill\ndescription: edited.\n---\n\nEDITED\n",
+                encoding="utf-8",
+            )
+            edited = True
+        return real_digests(folder)
+
+    def staged_runner(*, arm, **kwargs):
+        staged_folder = arm.plugin_path / "skills" / "new-skill"
+        if arm.label == "candidate":
+            staged.update(real_digests(staged_folder))
+        return real_runner(arm=arm, **kwargs)
+
+    monkeypatch.setattr("ariadne.learning.ratify._digests", editing_digests)
+    outcome = run_ratify(
+        candidate_skill=cand,
+        entity="Halberd",
+        dataset="synthetic",
+        fixture="halberd",
+        n=1,
+        env={},
+        out_root=tmp_path / "out",
+        base_skills=[base],
+        runner=staged_runner,
+        scorer=scorer,
+    )
+    assert edited
+    assert outcome.expected_digests == staged
+
+
 def test_run_ratify_digests_before_trials_not_after_them(tmp_path: Path) -> None:
     base = _make_skill(tmp_path / "base", "entity-workup")
     cand = _make_skill(tmp_path / "proposed", "new-skill", body="BEFORE")
@@ -483,6 +531,28 @@ def test_apply_copies_then_ignores_an_edit_to_the_original(
     assert "EDITED AFTER COPY" not in (dest / "SKILL.md").read_text()
 
 
+def test_apply_refuses_when_original_changes_just_before_copy(
+    tmp_path: Path, skills_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cand = _make_skill(tmp_path / "proposed", "new-skill", body="STAGED")
+    expected = _digests(cand)
+    old_bytes = (skills_root / "entity-workup" / "SKILL.md").read_bytes()
+    real_copytree = shutil.copytree
+
+    def edit_then_copy(src: Path, dst: Path, *args, **kwargs):
+        (cand / "SKILL.md").write_text(
+            "---\nname: new-skill\ndescription: edited.\n---\n\nEDITED BEFORE COPY\n",
+            encoding="utf-8",
+        )
+        return real_copytree(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "copytree", edit_then_copy)
+    with pytest.raises(ValueError, match=r"edited SKILL\.md"):
+        apply_ratification(cand, skills_root=skills_root, expected_digests=expected)
+    assert (skills_root / "entity-workup" / "SKILL.md").read_bytes() == old_bytes
+    assert not list(skills_root.rglob(".ratify-*"))
+
+
 def test_apply_ratification_replaces_existing(tmp_path: Path) -> None:
     skills_root = tmp_path / ".claude" / "skills"
     _make_skill(skills_root, "entity-workup", body="OLD")
@@ -518,7 +588,6 @@ def test_apply_refuses_a_changed_staged_copy(
         )
     elif change == "add":
         (cand / "later.md").write_text("later", encoding="utf-8")
-        label = "added later.md"
     elif change == "remove":
         (cand / "extra.md").unlink()
     else:
@@ -639,7 +708,7 @@ def test_apply_refuses_a_name_that_is_not_plain(
         _named(tmp_path / "proposed", name),
         skills_root,
         tmp_path,
-        reason="name",
+        reason="is not plain",
     )
 
 
