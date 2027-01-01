@@ -778,7 +778,11 @@ def _run_ratify(
     if apply_:
         if outcome.verdict == "ratify":
             try:
-                dest = apply_ratification(candidate_skill, skills_root=skills_root)
+                dest = apply_ratification(
+                    candidate_skill,
+                    skills_root=skills_root,
+                    expected_digests=outcome.expected_digests,
+                )
             except (OSError, ValueError) as exc:
                 print(f"Not applied: {exc}", file=sys.stderr)
                 return 2
