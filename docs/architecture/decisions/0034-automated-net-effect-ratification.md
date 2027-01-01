@@ -91,9 +91,10 @@ Adopt **option 3**, in `src/ariadne/learning/ratify.py` + an `ariadne ratify` co
 - **Verdict → exit code.** `ratify` 0, `neutral`/`abstain` 0 (nothing is frozen), `reject` 1,
   `incomparable` 2, mirroring `compare`. A candidate refused before the runs, or a freeze that
   failed, is also 2.
-- **Freeze on opt-in.** Default prints the verdict; `--apply` moves the proposal under
-  `.claude/skills/<name>` only on a clean ratify and refuses if the finished scratch copy differs
-  from the digests staged for the trials.
+- **Freeze on opt-in.** Default prints the verdict + the `mv` to ratify by hand. `--apply` performs
+  the freeze (move the proposal under `.claude/skills/<name>`) **only** on a clean `ratify` with a
+  confirmed (or unobserved-but-not-failed) invocation and no blocking caveat. It refuses a proposal
+  edited since it was staged for the trials, so only the text that was tested is installed (#120).
 
 ## Consequences
 

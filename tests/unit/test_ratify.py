@@ -567,9 +567,7 @@ def _tree(root: Path) -> dict[str, str]:
     return {str(p.relative_to(root)): p.read_text() for p in root.rglob("*") if p.is_file()}
 
 
-def _refused(
-    cand: Path, skills_root: Path, whole: Path, *, reason: str = "No staged skill digests"
-) -> None:
+def _refused(cand: Path, skills_root: Path, whole: Path, *, reason: str) -> None:
     before = _tree(whole)
     with pytest.raises(ValueError, match=reason):
         apply_ratification(

@@ -338,11 +338,16 @@ def apply_ratification(
     skills_root: str | Path = Path(".claude/skills"),
     expected_digests: dict[Path, str],
 ) -> Path:
-    """Freeze the staged candidate: copy it to scratch and compare the finished copy to the digest
-    pin from the trial staging before an atomic rename replaces the installed skill.
+    """Freeze the candidate: copy it under ``skills_root/<name>``, replacing any same-named skill.
 
-    The opt-in freeze follows a clean ratify and uses the staged, trial-tested digests as its
-    boundary: an empty or missing digest pin refuses, and an edit after staging cannot be installed.
+    The opt-in freeze of propose → ratify → freeze — performed only on a clean ratify with a
+    confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034).
+
+    The copy is finished in a scratch folder beside the target and must match ``expected_digests``,
+    taken of the copy the trials ran on (``RatifyOutcome.expected_digests``): a skill edited since
+    then is refused, and so are empty digests. Only then is it swapped in by rename. The old skill
+    is deleted last, once the new copy is seen in its place, so a copy or a swap that fails leaves
+    the old one there.
     """
     candidate_skill = Path(candidate_skill).resolve()
     dest = freeze_target(candidate_skill, skills_root)
