@@ -73,6 +73,7 @@ class RatifyOutcome:
     candidate_runs: tuple[str, ...]
     verdict: str  # compare's verdict, downgraded to "abstain" if the invocation is confounded
     expected_skill: str
+    expected_digests: dict[Path, str]
 
 
 class ArmRunner(Protocol):
@@ -250,6 +251,8 @@ def run_ratify(
     common = {"n": n, "entity": entity, "dataset": dataset, "fixture": fixture, "env": env}
     with staging as folder:
         baseline_arm, candidate_arm = stage_arms(candidate_skill, base_skills, folder)
+        staged_candidate = candidate_arm.plugin_path / "skills" / expected
+        expected_digests = _digests(staged_candidate)
         baseline_dirs = _run_arm(
             baseline_arm, **common, out_root=out_root, runner=runner, scorer=scorer
         )
@@ -267,6 +270,7 @@ def run_ratify(
         candidate_runs=tuple(str(d) for d in candidate_dirs),
         verdict=resolve_verdict(net, invocation),
         expected_skill=expected,
+        expected_digests=expected_digests,
     )
 
 
@@ -329,19 +333,26 @@ def _remove_scratch(scratch: Path) -> None:
 
 
 def apply_ratification(
-    candidate_skill: str | Path, *, skills_root: str | Path = Path(".claude/skills")
+    candidate_skill: str | Path,
+    *,
+    skills_root: str | Path = Path(".claude/skills"),
+    expected_digests: dict[Path, str],
 ) -> Path:
     """Freeze the candidate: copy it under ``skills_root/<name>``, replacing any same-named skill.
 
     The opt-in freeze of propose → ratify → freeze — performed only on a clean ratify with a
     confirmed (or unobserved) invocation (the gate is the caller's, ADR-0034).
 
-    The copy is finished in a scratch folder beside the target, then swapped in by rename. The old
-    skill is deleted last, once the new copy is seen in its place, so a copy or a swap that fails
-    leaves the old one there.
+    The copy is finished in a scratch folder beside the target and must match ``expected_digests``,
+    taken of the copy the trials ran on (``RatifyOutcome.expected_digests``): a skill edited since
+    then is refused, and so are empty digests. Only then is it swapped in by rename. The old skill
+    is deleted last, once the new copy is seen in its place, so a copy or a swap that fails leaves
+    the old one there.
     """
     candidate_skill = Path(candidate_skill).resolve()
     dest = freeze_target(candidate_skill, skills_root)
+    if not expected_digests:
+        raise ValueError("No staged skill digests: refuse to install an unratified or edited copy")
     dest.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix=".ratify-", dir=dest.parent))
     new, old = scratch / "new", scratch / f"old-{dest.name}"
@@ -353,6 +364,28 @@ def apply_ratification(
     try:
         shutil.copytree(candidate_skill, new)
         copied = _digests(new)
+        if copied != expected_digests:
+            edited = sorted(
+                p
+                for p in copied.keys() & expected_digests.keys()
+                if copied[p] != expected_digests[p]
+            )
+            added = sorted(copied.keys() - expected_digests.keys())
+            removed = sorted(expected_digests.keys() - copied.keys())
+            changed = [
+                *(f"edited {p.as_posix()}" for p in edited),
+                *(f"added {p.as_posix()}" for p in added),
+                *(f"removed {p.as_posix()}" for p in removed),
+            ]
+            visible = changed[:5]
+            remaining = len(changed) - len(visible)
+            detail = ", ".join(visible)
+            if remaining:
+                detail += f", +{remaining} more"
+            raise ValueError(
+                f"Skill changed since it was staged for the trials: {detail}. "
+                "Run a new ratify run before applying."
+            )
         if dest.exists():
             dest.rename(old)
         new.rename(dest)

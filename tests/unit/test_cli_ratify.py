@@ -135,6 +135,42 @@ def test_run_ratify_cli_apply_freezes_on_ratify(tmp_path) -> None:
     assert (skills_root / "new-skill" / "SKILL.md").is_file()  # frozen on the clean ratify
 
 
+def test_run_ratify_cli_apply_refuses_a_skill_edited_during_trial(tmp_path, capsys) -> None:
+    base = _make_skill(tmp_path / "base", "entity-workup")
+    cand = _make_skill(tmp_path / "prop", "new-skill", body="TESTED")
+    skills_root = tmp_path / ".claude" / "skills"
+    runner, scorer = _fake_seams(
+        {"baseline": _DEGRADED, "candidate": _CLEAN},
+        {"baseline": ["entity-workup"], "candidate": ["entity-workup", "new-skill"]},
+    )
+
+    def editing_runner(*, arm, **kwargs):
+        result = runner(arm=arm, **kwargs)
+        if arm.label == "candidate":
+            (cand / "SKILL.md").write_text(
+                "---\nname: new-skill\ndescription: edited.\n---\n\nEDITED DURING TRIAL\n",
+                encoding="utf-8",
+            )
+        return result
+
+    rc = _run_ratify(
+        str(cand),
+        entity="Halberd",
+        out=str(tmp_path / "out"),
+        base_skills=[str(base)],
+        apply_=True,
+        env={},
+        runner=editing_runner,
+        scorer=scorer,
+        skills_root=skills_root,
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Not applied" in captured.err
+    assert "edited SKILL.md" in captured.err
+    assert not (skills_root / "new-skill").exists()
+
+
 def test_run_ratify_cli_apply_skips_freeze_when_not_ratify(tmp_path) -> None:
     skills_root = tmp_path / ".claude" / "skills"
     rc = _ratify(
